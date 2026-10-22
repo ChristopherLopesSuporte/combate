@@ -82,3 +82,59 @@ export {
 
 export { combatSystem } from './CombatSystem';
 export type { CombatResult, CombatAction, CombatState } from './CombatSystem';
+
+// =============================================================================
+// SISTEMA DE COMBATE TATICO (NOVO)
+// =============================================================================
+
+export {
+  // Enums
+  CombatPhase,
+  DeclarationType,
+  SwordAttackType,
+  DefenseType,
+  GuardPosition,
+  // Types
+  type ICWeights,
+  type CombatActionData,
+  type WeaponConfig,
+  type CombatDeclaration,
+  type TimeCalculation,
+  type ResolvedAction,
+  type CombatTurnState,
+  type TacticalCombatConfig,
+  // Config
+  SWORD_CONFIG,
+  GUARD_CONFIG,
+  PREPARATION_TIMING,
+  REACTION_PENALTIES,
+  DEFAULT_COMBAT_CONFIG as DEFAULT_TACTICAL_CONFIG,
+} from './TacticalCombat.types';
+
+export {
+  // Calculo de tempo
+  rollD100,
+  calculateD100Variation,
+  calculateIC,
+  calculateExecutionTime,
+  needsPreparation,
+  compareExecutionTimes,
+  sortByExecutionTime as sortByTacticalTime,
+  formatTimeCalculation,
+  getAttackTypeName,
+  getDefenseTypeName,
+  getGuardName,
+} from './TimeCalculator';
+
+export {
+  // Resolucao de combate
+  rollPerception,
+  validateDeclaration,
+  getAvailableAttacks,
+  resolveAction,
+  resolveCombat as resolveTacticalCombat,
+  createTurnState,
+  addDeclaration,
+  advancePhase,
+  applyCombatResults as applyTacticalResults,
+} from './TacticalCombatResolver';

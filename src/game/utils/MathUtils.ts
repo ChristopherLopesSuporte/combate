@@ -455,6 +455,19 @@ export function distance2D(a: [number, number], b: [number, number]): number {
 }
 
 /**
+ * Calcula distância 2D entre duas Position3D (ignora Y, usa apenas X e Z)
+ * Útil para cálculos de movimento no plano horizontal
+ * @param a - Primeira posição 3D
+ * @param b - Segunda posição 3D
+ * @returns Distância no plano XZ
+ */
+export function distance2DFromPosition3D(a: Position3D, b: Position3D): number {
+  const dx = b[0] - a[0];
+  const dz = b[2] - a[2];
+  return Math.sqrt(dx * dx + dz * dz);
+}
+
+/**
  * Snap de coordenada para centro da célula mais próxima
  * @param worldX - Coordenada X no mundo
  * @param worldZ - Coordenada Z no mundo

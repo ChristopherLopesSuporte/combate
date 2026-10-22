@@ -11,27 +11,34 @@ import React, { useMemo, useEffect, useState, useRef } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { ActionType, TurnPhase } from '../systems/PhaseManager';
 import type { PlannedAction } from '../systems/PhaseManager';
+import { getEffectiveTime } from '../utils/timeFormatters';
+import { ACTION_VISUALS, type ActionVisualType } from '../config/CombatVisuals';
 
 // =============================================================================
-// CONSTANTES
+// FUNÇÕES AUXILIARES - USANDO CONFIG CENTRALIZADO
 // =============================================================================
 
-const ACTION_ICONS: Record<ActionType, string> = {
-  [ActionType.MOVE]: '🚶',
-  [ActionType.ATTACK]: '⚔️',
-  [ActionType.DEFEND]: '🛡️',
-  [ActionType.WAIT]: '⏳',
-  [ActionType.USE_ITEM]: '🎒',
-  [ActionType.SPECIAL]: '✨',
+/** Mapeia ActionType para ActionVisualType */
+const getVisualType = (actionType: ActionType): ActionVisualType => {
+  const mapping: Record<ActionType, ActionVisualType> = {
+    [ActionType.MOVE]: 'move',
+    [ActionType.ATTACK]: 'attack',
+    [ActionType.DEFEND]: 'defend',
+    [ActionType.WAIT]: 'wait',
+    [ActionType.USE_ITEM]: 'use_item',
+    [ActionType.SPECIAL]: 'special',
+  };
+  return mapping[actionType];
 };
 
-const ACTION_NAMES: Record<ActionType, string> = {
-  [ActionType.MOVE]: 'Mover',
-  [ActionType.ATTACK]: 'Atacar',
-  [ActionType.DEFEND]: 'Defender',
-  [ActionType.WAIT]: 'Esperar',
-  [ActionType.USE_ITEM]: 'Item',
-  [ActionType.SPECIAL]: 'Especial',
+/** Obtém ícone de uma ação */
+const getActionIcon = (type: ActionType): string => {
+  return ACTION_VISUALS[getVisualType(type)]?.icon ?? '❓';
+};
+
+/** Obtém nome de uma ação em português */
+const getActionName = (type: ActionType): string => {
+  return ACTION_VISUALS[getVisualType(type)]?.labelPt ?? type;
 };
 
 // =============================================================================
@@ -85,9 +92,9 @@ const TimelineItem: React.FC<TimelineItemProps> = ({
           ${isEnemy ? 'ring-2 ring-red-500' : ''}
         `}
         style={{ backgroundColor: entity.color }}
-        title={`${entity.name}: ${ACTION_NAMES[action.type]} (${action.currentTimeMs}ms)`}
+        title={`${entity.name}: ${getActionName(action.type)} (${getEffectiveTime(action)}ms)`}
       >
-        {isExecuted ? '✓' : ACTION_ICONS[action.type]}
+        {isExecuted ? '✓' : getActionIcon(action.type)}
       </div>
 
       {/* Nome e tempo */}
@@ -101,7 +108,7 @@ const TimelineItem: React.FC<TimelineItemProps> = ({
           {entity.name}
         </div>
         <div className="text-[10px] text-gray-500 font-mono">
-          {action.currentTimeMs}ms
+          {getEffectiveTime(action)}ms
         </div>
       </div>
 
@@ -198,26 +205,28 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
   const animationRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
 
-  // Ordena ações por tempo
+  // Ordena ações por tempo FINAL (com d100)
   const sortedActions = useMemo(() => {
-    return [...executionQueue].sort((a, b) => a.currentTimeMs - b.currentTimeMs);
+    return [...executionQueue].sort((a, b) =>
+      getEffectiveTime(a) - getEffectiveTime(b)
+    );
   }, [executionQueue]);
 
-  // Tempo máximo para escala
+  // Tempo máximo para escala (usando finalTimeMs)
   const maxTimeMs = useMemo(() => {
     if (sortedActions.length === 0) return 1000;
     return Math.max(
-      ...sortedActions.map(a => a.currentTimeMs),
+      ...sortedActions.map(a => getEffectiveTime(a)),
       1000
     ) * 1.1; // 10% de margem
   }, [sortedActions]);
 
-  // Calcula posição de cada ação na timeline
+  // Calcula posição de cada ação na timeline (usando finalTimeMs)
   const actionPositions = useMemo(() => {
     return sortedActions.map(action => ({
       action,
       entity: entities.find(e => e.id === action.entityId),
-      position: (action.currentTimeMs / maxTimeMs) * 100,
+      position: (getEffectiveTime(action) / maxTimeMs) * 100,
     }));
   }, [sortedActions, entities, maxTimeMs]);
 
@@ -258,10 +267,11 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
       setCurrentTimeMs(prev => {
         const newTime = prev + deltaMs * 0.5; // Velocidade da animação (0.5x)
 
-        // Verifica se alguma ação deve iniciar
+        // Verifica se alguma ação deve iniciar (usando finalTimeMs)
         sortedActions.forEach((action, index) => {
+          const actionTime = getEffectiveTime(action);
           if (
-            newTime >= action.currentTimeMs &&
+            newTime >= actionTime &&
             !executedActions.has(action.id) &&
             activeActionIndex < index
           ) {

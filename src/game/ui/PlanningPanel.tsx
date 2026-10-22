@@ -10,6 +10,13 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { TurnPhase, ActionType, type PlannedAction, type PerceptionResult, type ConflictEvent } from '../systems/PhaseManager';
+import { useCombatEvents, combatEventStore, type CombatEvent } from './CombatHistory';
+import {
+  ACTION_VISUALS,
+  EVENT_VISUALS,
+  type ActionVisualType,
+  type CombatEventType,
+} from '../config/CombatVisuals';
 
 // =============================================================================
 // TIPOS
@@ -21,7 +28,7 @@ interface PlanningPanelProps {
 }
 
 // =============================================================================
-// CONSTANTES
+// CONSTANTES - FASES (Específico para o fluxo de turnos)
 // =============================================================================
 
 const PHASE_COLORS: Record<TurnPhase, string> = {
@@ -38,14 +45,36 @@ const PHASE_ICONS: Record<TurnPhase, string> = {
   [TurnPhase.CONFLICT_CHECK]: '⚠️',
 };
 
-const ACTION_ICONS: Record<ActionType, string> = {
-  [ActionType.MOVE]: '🚶',
-  [ActionType.ATTACK]: '⚔️',
-  [ActionType.DEFEND]: '🛡️',
-  [ActionType.WAIT]: '⏳',
-  [ActionType.USE_ITEM]: '🎒',
-  [ActionType.SPECIAL]: '✨',
+// =============================================================================
+// FUNÇÕES AUXILIARES - USANDO CONFIG CENTRALIZADO
+// =============================================================================
+
+/** Mapeia ActionType para ActionVisualType */
+const getVisualType = (actionType: ActionType): ActionVisualType => {
+  const mapping: Record<ActionType, ActionVisualType> = {
+    [ActionType.MOVE]: 'move',
+    [ActionType.ATTACK]: 'attack',
+    [ActionType.DEFEND]: 'defend',
+    [ActionType.WAIT]: 'wait',
+    [ActionType.USE_ITEM]: 'use_item',
+    [ActionType.SPECIAL]: 'special',
+  };
+  return mapping[actionType];
 };
+
+/** Obtém ícone de uma ação */
+const getActionIcon = (type: ActionType): string => {
+  return ACTION_VISUALS[getVisualType(type)]?.icon ?? '❓';
+};
+
+/** Obtém configuração visual de evento */
+const getEventConfig = (type: CombatEvent['type']): { icon: string; color: string } => {
+  const config = EVENT_VISUALS[type as CombatEventType];
+  return config ?? { icon: '❓', color: 'text-gray-400' };
+};
+
+// Tipos de abas
+type TabId = 'phases' | 'history';
 
 // =============================================================================
 // COMPONENTE DE INDICADOR DE FASE
@@ -128,7 +157,7 @@ const PlannedActionsList: React.FC<PlannedActionsListProps> = ({ actions, onCanc
             }`}
           >
             <div className="flex items-center gap-2">
-              <span className="text-lg">{ACTION_ICONS[action.type]}</span>
+              <span className="text-lg">{getActionIcon(action.type)}</span>
               <div>
                 <div className="text-sm font-medium text-white">
                   {entity?.name || action.entityId}
@@ -143,14 +172,37 @@ const PlannedActionsList: React.FC<PlannedActionsListProps> = ({ actions, onCanc
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-500">
-                {action.currentTimeMs}ms
-                {action.wasModified && (
-                  <span className="text-yellow-500 ml-1">
-                    (+{action.modificationPenalty}ms)
+              <div className="text-right">
+                {/* Mostra cálculo detalhado se disponível */}
+                {action.calculation ? (
+                  <div className="text-[10px] font-mono">
+                    <span className="text-blue-400">{action.calculation.baseTime}ms</span>
+                    <span className="text-gray-600"> × </span>
+                    <span className="text-yellow-400">{action.calculation.multiplier.toFixed(2)}</span>
+                    <span className="text-gray-600"> = </span>
+                    <span className="text-green-400 font-bold">{action.currentTimeMs}ms</span>
+                    {action.calculation.d100Rolled && (
+                      <>
+                        <span className="text-gray-600"> + </span>
+                        <span className="text-orange-400">
+                          d100({action.calculation.d100Variation! > 0 ? '+' : ''}{action.calculation.d100Variation})
+                        </span>
+                        <span className="text-gray-600"> = </span>
+                        <span className="text-white font-bold">{action.finalTimeMs}ms</span>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-xs text-gray-500">
+                    {action.finalTimeMs ?? action.currentTimeMs}ms
                   </span>
                 )}
-              </span>
+                {action.wasModified && (
+                  <span className="text-yellow-500 text-xs ml-1">
+                    (+{action.modificationPenalty}ms penalidade)
+                  </span>
+                )}
+              </div>
               <button
                 onClick={() => onCancelAction(action.entityId)}
                 className="text-red-400 hover:text-red-300 text-sm"
@@ -312,6 +364,123 @@ const QuickActionButtons: React.FC<QuickActionButtonsProps> = ({
 };
 
 // =============================================================================
+// COMPONENTE DE HISTÓRICO DE COMBATE (COMPACTO)
+// =============================================================================
+
+const CombatHistoryTab: React.FC = () => {
+  const events = useCombatEvents();
+  const [filterTurn, setFilterTurn] = useState<number | 'all'>('all');
+
+  // Filtra eventos
+  const filteredEvents = filterTurn === 'all'
+    ? events
+    : events.filter(e => e.turnNumber === filterTurn);
+
+  // Estatísticas
+  const stats = useMemo(() => {
+    const totalDamage = events.reduce((sum, e) => sum + (e.damage || 0), 0);
+    const hits = events.filter(e => e.type === 'damage').length;
+    const defenses = events.filter(e => e.type === 'block' || e.type === 'dodge' || e.type === 'defend').length;
+    return { totalDamage, hits, defenses };
+  }, [events]);
+
+  // Turnos únicos
+  const uniqueTurns = useMemo(() => {
+    const turns = new Set(events.map(e => e.turnNumber));
+    return Array.from(turns).sort((a, b) => a - b);
+  }, [events]);
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Estatísticas compactas */}
+      <div className="flex gap-2 mb-2 text-center">
+        <div className="flex-1 bg-gray-800 rounded p-1">
+          <div className="text-sm font-bold text-red-400">{stats.totalDamage}</div>
+          <div className="text-[8px] text-gray-500">DANO</div>
+        </div>
+        <div className="flex-1 bg-gray-800 rounded p-1">
+          <div className="text-sm font-bold text-orange-400">{stats.hits}</div>
+          <div className="text-[8px] text-gray-500">HITS</div>
+        </div>
+        <div className="flex-1 bg-gray-800 rounded p-1">
+          <div className="text-sm font-bold text-blue-400">{stats.defenses}</div>
+          <div className="text-[8px] text-gray-500">DEF</div>
+        </div>
+      </div>
+
+      {/* Filtro e limpar */}
+      <div className="flex items-center gap-1 mb-2">
+        <select
+          value={filterTurn}
+          onChange={(e) => setFilterTurn(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+          className="flex-1 bg-gray-800 border border-gray-600 rounded px-1 py-0.5 text-[10px] text-white"
+        >
+          <option value="all">Todos turnos</option>
+          {uniqueTurns.map(turn => (
+            <option key={turn} value={turn}>Turno {turn}</option>
+          ))}
+        </select>
+        <button
+          onClick={() => combatEventStore.clear()}
+          className="px-2 py-0.5 bg-red-900/50 hover:bg-red-800 text-red-400 rounded text-[10px]"
+        >
+          Limpar
+        </button>
+      </div>
+
+      {/* Lista de eventos */}
+      <div className="flex-1 overflow-y-auto max-h-60">
+        {filteredEvents.length === 0 ? (
+          <div className="text-center text-gray-500 py-4">
+            <div className="text-xl mb-1">⚔️</div>
+            <p className="text-[10px]">Nenhum evento de combate</p>
+            <p className="text-[9px] text-gray-600 mt-1">Execute ações para ver o histórico</p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {filteredEvents.slice().reverse().map((event) => {
+              const config = getEventConfig(event.type);
+              return (
+                <div
+                  key={event.id}
+                  className="flex items-start gap-2 p-1 bg-gray-800 rounded"
+                >
+                  <span className="text-sm">{config.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1 text-[10px]">
+                      <span className="font-bold truncate" style={{ color: event.actorColor }}>
+                        {event.actorName}
+                      </span>
+                      {event.targetName && (
+                        <>
+                          <span className="text-gray-500">→</span>
+                          <span className="truncate" style={{ color: event.targetColor }}>
+                            {event.targetName}
+                          </span>
+                        </>
+                      )}
+                      <span className="text-gray-600 ml-auto text-[9px]">{event.timeMs}ms</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className={`text-[9px] ${config.color} truncate`}>
+                        {event.description}
+                      </span>
+                      {event.damage !== undefined && event.damage > 0 && (
+                        <span className="text-red-500 font-bold text-[10px]">-{event.damage}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
 // COMPONENTE PRINCIPAL - PLANNING PANEL
 // =============================================================================
 
@@ -339,6 +508,7 @@ export const PlanningPanel: React.FC<PlanningPanelProps> = ({ isOpen = true, onC
 
   // Estado local
   const [showPerceptionDetails, setShowPerceptionDetails] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabId>('phases');
 
   // Entidades do jogador que ainda não planejaram
   const unplannedPlayerEntities = useMemo(() => {
@@ -400,43 +570,29 @@ export const PlanningPanel: React.FC<PlanningPanelProps> = ({ isOpen = true, onC
 
   const handleFinishPlanning = useCallback(() => {
     console.log('[PlanningPanel] handleFinishPlanning - Ações planejadas:', plannedActions);
+    console.log('[PlanningPanel] Avançando para fase de PERCEPÇÃO...');
 
-    // Processa todas as ações planejadas
-    for (const action of plannedActions) {
-      console.log('[PlanningPanel] Processando ação:', action);
+    // NÃO usa IA automática - jogador controla todos os personagens
+    // planEnemyActions(); // Removido - jogador controla inimigos manualmente
 
-      // MOVIMENTO
-      if (action.type === ActionType.MOVE && action.targetPosition) {
-        console.log('[PlanningPanel] Movendo entidade:', action.entityId, 'para:', action.targetPosition);
-        moveEntity(action.entityId, action.targetPosition);
-      }
-
-      // ATAQUE - Aplica dano ao alvo
-      if (action.type === ActionType.ATTACK && action.targetId) {
-        const attacker = entities.find(e => e.id === action.entityId);
-        const target = entities.find(e => e.id === action.targetId);
-
-        if (attacker && target) {
-          // Calcula dano base (simplificado: FOR / 5)
-          const baseDamage = Math.max(10, Math.floor(attacker.stats.for / 5));
-          console.log('[PlanningPanel] Ataque! ', attacker.name, ' -> ', target.name, ' Dano:', baseDamage);
-
-          // Aplica dano ao alvo
-          applyDamage(action.targetId, baseDamage);
-        }
-      }
-    }
-
-    // Reseta para planejamento do próximo turno
-    setTimeout(() => {
-      useGameStore.getState().startPlanningPhase();
-      useGameStore.getState().nextTurn();
-    }, 500);
-  }, [plannedActions, moveEntity, applyDamage, entities]);
+    // Avança para a próxima fase (PERCEPTION)
+    finishPlanning();
+  }, [plannedActions, finishPlanning]);
 
   const handleRollAllPerception = useCallback(() => {
     const playerEntities = entities.filter((e) => e.isPlayerControlled && e.stats.hp > 0);
     const enemyEntities = entities.filter((e) => !e.isPlayerControlled && e.stats.hp > 0);
+
+    console.log('[PlanningPanel] Rolando percepção:', {
+      playerCount: playerEntities.length,
+      enemyCount: enemyEntities.length,
+    });
+
+    // Se não há inimigos, mostra aviso e pula a percepção
+    if (enemyEntities.length === 0) {
+      console.log('[PlanningPanel] Nenhum inimigo para perceber, pulando...');
+      return;
+    }
 
     // Cada jogador tenta perceber cada inimigo
     for (const player of playerEntities) {
@@ -478,18 +634,52 @@ export const PlanningPanel: React.FC<PlanningPanelProps> = ({ isOpen = true, onC
         )}
       </div>
 
+      {/* Abas */}
+      <div className="flex border-b border-gray-700">
+        <button
+          onClick={() => setActiveTab('phases')}
+          className={`flex-1 flex items-center justify-center gap-1 px-3 py-2 text-xs transition-colors ${
+            activeTab === 'phases'
+              ? 'bg-gray-700 text-white border-b-2 border-blue-500'
+              : 'bg-gray-800 text-gray-400 hover:bg-gray-750 hover:text-gray-300'
+          }`}
+        >
+          <span>📋</span>
+          <span>Fases</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('history')}
+          className={`flex-1 flex items-center justify-center gap-1 px-3 py-2 text-xs transition-colors ${
+            activeTab === 'history'
+              ? 'bg-gray-700 text-white border-b-2 border-blue-500'
+              : 'bg-gray-800 text-gray-400 hover:bg-gray-750 hover:text-gray-300'
+          }`}
+        >
+          <span>📜</span>
+          <span>Histórico</span>
+        </button>
+      </div>
+
       {/* Conteúdo */}
       <div className="p-4">
-        {/* Indicador de fase */}
-        <PhaseIndicator currentPhase={turnPhase} currentTurn={currentTurn} />
+        {/* Aba de Histórico */}
+        {activeTab === 'history' && <CombatHistoryTab />}
 
-        {/* Descrição da fase */}
-        <div className="text-sm text-gray-300 mb-4 p-2 bg-gray-800 rounded">
-          {getPhaseDescription()}
-        </div>
+        {/* Aba de Fases */}
+        {activeTab === 'phases' && (
+          <>
+            {/* Indicador de fase */}
+            <PhaseIndicator currentPhase={turnPhase} currentTurn={currentTurn} />
+
+            {/* Descrição da fase */}
+            <div className="text-sm text-gray-300 mb-4 p-2 bg-gray-800 rounded">
+              {getPhaseDescription()}
+            </div>
+          </>
+        )}
 
         {/* Conteúdo específico da fase */}
-        {turnPhase === TurnPhase.PLANNING && (
+        {activeTab === 'phases' && turnPhase === TurnPhase.PLANNING && (
           <>
             {/* Instrução */}
             <div className="mb-4 p-3 bg-blue-900/50 rounded-lg border border-blue-500">
@@ -543,25 +733,39 @@ export const PlanningPanel: React.FC<PlanningPanelProps> = ({ isOpen = true, onC
           </>
         )}
 
-        {turnPhase === TurnPhase.PERCEPTION && (
+        {activeTab === 'phases' && turnPhase === TurnPhase.PERCEPTION && (
           <>
-            {/* Botão de rolar percepção */}
-            <button
-              onClick={handleRollAllPerception}
-              className="w-full py-2 mb-4 bg-yellow-600 hover:bg-yellow-500 text-black font-bold rounded transition-colors"
-            >
-              👁️ Rolar Percepção
-            </button>
-
-            {/* Resultados de percepção */}
-            <div className="mb-4">
-              <h3 className="text-xs font-bold text-gray-400 mb-2">
-                Resultados de Percepção ({perceptionResults.length})
-              </h3>
-              <div className="max-h-40 overflow-y-auto">
-                <PerceptionResults results={perceptionResults} />
+            {/* Verifica se há inimigos para percepção */}
+            {entities.filter(e => !e.isPlayerControlled && e.stats.hp > 0).length === 0 ? (
+              <div className="mb-4 p-3 bg-gray-800 rounded-lg border border-gray-600">
+                <p className="text-sm text-gray-300 text-center">
+                  ⚔️ Sem inimigos para perceber
+                </p>
+                <p className="text-xs text-gray-500 text-center mt-1">
+                  Adicione entidades não-controladas para usar percepção
+                </p>
               </div>
-            </div>
+            ) : (
+              <>
+                {/* Botão de rolar percepção */}
+                <button
+                  onClick={handleRollAllPerception}
+                  className="w-full py-2 mb-4 bg-yellow-600 hover:bg-yellow-500 text-black font-bold rounded transition-colors"
+                >
+                  👁️ Rolar Percepção
+                </button>
+
+                {/* Resultados de percepção */}
+                <div className="mb-4">
+                  <h3 className="text-xs font-bold text-gray-400 mb-2">
+                    Resultados de Percepção ({perceptionResults.length})
+                  </h3>
+                  <div className="max-h-40 overflow-y-auto">
+                    <PerceptionResults results={perceptionResults} />
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Botão de finalizar */}
             <button
@@ -573,7 +777,7 @@ export const PlanningPanel: React.FC<PlanningPanelProps> = ({ isOpen = true, onC
           </>
         )}
 
-        {turnPhase === TurnPhase.EXECUTION && (
+        {activeTab === 'phases' && turnPhase === TurnPhase.EXECUTION && (
           <>
             {/* Lista de ações em execução */}
             <div className="mb-4">
@@ -598,7 +802,7 @@ export const PlanningPanel: React.FC<PlanningPanelProps> = ({ isOpen = true, onC
           </>
         )}
 
-        {turnPhase === TurnPhase.CONFLICT_CHECK && (
+        {activeTab === 'phases' && turnPhase === TurnPhase.CONFLICT_CHECK && (
           <>
             {/* Lista de conflitos */}
             <div className="mb-4">

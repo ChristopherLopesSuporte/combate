@@ -16,6 +16,8 @@
 import type { Entity } from '../types';
 import type { PerceptionCheckResult, SimpleCombatConfig } from './SimpleCombat.types';
 import { DEFAULT_COMBAT_CONFIG } from './SimpleCombat.types';
+import { rollD100 } from '../utils/timeCalculator';
+import { distance2DFromPosition3D } from '../utils/MathUtils';
 
 // =============================================================================
 // FUNÇÕES DE PERCEPÇÃO
@@ -34,8 +36,8 @@ export function rollPerceptionCheck(
   difficulty: number = DEFAULT_COMBAT_CONFIG.basePerceptionDifficulty,
   config: SimpleCombatConfig = DEFAULT_COMBAT_CONFIG
 ): PerceptionCheckResult {
-  // Rola d100 (1-100)
-  const roll = Math.floor(Math.random() * 100) + 1;
+  // Rola d100 (1-100) - usa função centralizada
+  const roll = rollD100();
 
   // Calcula bônus de percepção
   const perceptionValue = entity.stats.per;
@@ -98,10 +100,8 @@ export function canPerceiveAction(
   target: Entity,
   isTargetMoving: boolean = false
 ): boolean {
-  // Calcula distância
-  const dx = target.position[0] - observer.position[0];
-  const dz = target.position[2] - observer.position[2];
-  const distance = Math.sqrt(dx * dx + dz * dz);
+  // Calcula distância usando função centralizada
+  const distance = distance2DFromPosition3D(observer.position, target.position);
 
   // Calcula dificuldade
   const difficulty = calculatePerceptionDifficulty(isTargetMoving, distance);
@@ -125,10 +125,8 @@ export function performPerceptionCheck(
   target: Entity,
   isTargetMoving: boolean = false
 ): PerceptionCheckResult {
-  // Calcula distância
-  const dx = target.position[0] - observer.position[0];
-  const dz = target.position[2] - observer.position[2];
-  const distance = Math.sqrt(dx * dx + dz * dz);
+  // Calcula distância usando função centralizada
+  const distance = distance2DFromPosition3D(observer.position, target.position);
 
   // Calcula dificuldade
   const difficulty = calculatePerceptionDifficulty(isTargetMoving, distance);

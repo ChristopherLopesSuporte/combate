@@ -5,14 +5,18 @@
  *
  * Calcula dano de ataques baseado em rolagem de dados d20.
  *
- * FÓRMULAS:
- * - AtaqueTotal = 1d20 + Força do Atacante
- * - DefesaTotal = 1d20 + Agilidade do Defensor
+ * NOTA: Valores de balanceamento sao importados de GameBalance.ts
+ *
+ * FORMULAS:
+ * - AtaqueTotal = 1d20 + Forca do Atacante / d20StatDivisor
+ * - DefesaTotal = 1d20 + Agilidade do Defensor / d20StatDivisor
  * - Dano = max(0, AtaqueTotal - DefesaTotal)
  */
 
 import type { Entity } from '../types';
 import { AttackType, ATTACK_CONFIGS, DamageType } from './AttackTypes';
+import { rollDice } from '../utils/timeCalculator';
+import { DAMAGE_CONFIG, COMBAT_CONFIG } from '../config/GameBalance';
 
 // =============================================================================
 // TIPOS
@@ -71,16 +75,16 @@ export interface DamageResistances {
 }
 
 // =============================================================================
-// CONSTANTES
+// CONSTANTES (importadas de GameBalance.ts)
 // =============================================================================
 
-/** Dano base para ataques desarmados */
-const UNARMED_BASE_DAMAGE = 5;
+/** Dano base para ataques desarmados - FONTE: GameBalance.ts */
+const UNARMED_BASE_DAMAGE = DAMAGE_CONFIG.unarmedBaseDamage;
 
-/** Multiplicador de crítico padrão */
-const DEFAULT_CRIT_MULTIPLIER = 2.0;
+/** Multiplicador de critico padrao - FONTE: GameBalance.ts */
+const DEFAULT_CRIT_MULTIPLIER = DAMAGE_CONFIG.criticalMultiplier;
 
-/** Resistências padrão (nenhuma) */
+/** Resistencias padrao (nenhuma) */
 const DEFAULT_RESISTANCES: DamageResistances = {
   slashing: 0,
   piercing: 0,
@@ -116,43 +120,40 @@ export class DamageCalculator {
   // ===========================================================================
 
   /**
-   * Rola um dado com número de lados especificado
-   * @param sides Número de lados do dado (padrão: 20)
-   * @returns Valor entre 1 e sides (inclusive)
-   */
-  rollDice(sides: number = 20): number {
-    return Math.floor(Math.random() * sides) + 1;
-  }
-
-  /**
    * Calcula o total de ataque
-   * AtaqueTotal = 1d20 + Força do Atacante
+   * AtaqueTotal = 1d20 + Forca do Atacante / d20StatDivisor
+   *
+   * Usa rollDice centralizado de utils/timeCalculator
+   * Valores de COMBAT_CONFIG e DAMAGE_CONFIG de GameBalance.ts
    */
   calculateAttackRoll(attackerStrength: number): DiceRollResult {
-    const roll = this.rollDice(20);
-    const modifier = Math.floor(attackerStrength / 10); // FOR/10 como modificador
+    const roll = rollDice(COMBAT_CONFIG.dice.d20Sides);
+    const modifier = Math.floor(attackerStrength / DAMAGE_CONFIG.d20StatDivisor);
     return {
       roll,
       modifier,
       total: roll + modifier,
-      isCritical: roll === 20,
-      isFumble: roll === 1,
+      isCritical: roll === COMBAT_CONFIG.dice.criticalValue,
+      isFumble: roll === COMBAT_CONFIG.dice.fumbleValue,
     };
   }
 
   /**
    * Calcula o total de defesa
-   * DefesaTotal = 1d20 + Agilidade do Defensor
+   * DefesaTotal = 1d20 + Agilidade do Defensor / d20StatDivisor
+   *
+   * Usa rollDice centralizado de utils/timeCalculator
+   * Valores de COMBAT_CONFIG e DAMAGE_CONFIG de GameBalance.ts
    */
   calculateDefenseRoll(defenderAgility: number): DiceRollResult {
-    const roll = this.rollDice(20);
-    const modifier = Math.floor(defenderAgility / 10); // AGI/10 como modificador
+    const roll = rollDice(COMBAT_CONFIG.dice.d20Sides);
+    const modifier = Math.floor(defenderAgility / DAMAGE_CONFIG.d20StatDivisor);
     return {
       roll,
       modifier,
       total: roll + modifier,
-      isCritical: roll === 20,
-      isFumble: roll === 1,
+      isCritical: roll === COMBAT_CONFIG.dice.criticalValue,
+      isFumble: roll === COMBAT_CONFIG.dice.fumbleValue,
     };
   }
 
@@ -238,8 +239,8 @@ export class DamageCalculator {
     // 1. Dano base da arma
     const baseDamage = weaponDamage;
 
-    // 2. Modificador de força (FOR/50)
-    const strengthModifier = attacker.stats.for / 50;
+    // 2. Modificador de forca (FOR / strengthDivisor de GameBalance)
+    const strengthModifier = attacker.stats.for / DAMAGE_CONFIG.strengthDivisor;
 
     // 3. Multiplicador do tipo de ataque
     const attackTypeMultiplier = config.damageMultiplier;
@@ -283,12 +284,12 @@ export class DamageCalculator {
   // ===========================================================================
 
   /**
-   * Calcula redução de armadura
-   * Armadura reduz dano fixo até um limite
+   * Calcula reducao de armadura
+   * Armadura reduz dano fixo ate um limite (de GameBalance)
    */
   calculateArmorReduction(damage: number, armorValue: number): number {
-    // Armadura reduz dano fixo, mas nunca mais que 80% do dano
-    const maxReduction = damage * 0.8;
+    // Armadura reduz dano fixo, mas nunca mais que maxArmorReduction do dano
+    const maxReduction = damage * DAMAGE_CONFIG.maxArmorReduction;
     return Math.min(armorValue, maxReduction);
   }
 
@@ -314,13 +315,13 @@ export class DamageCalculator {
   }
 
   /**
-   * Calcula dano de queda
+   * Calcula dano de queda (valores de GameBalance)
    */
   calculateFallDamage(height: number, entity: Entity): number {
-    if (height < 3) return 0; // Menos de 3 metros não causa dano
+    if (height < DAMAGE_CONFIG.fall.minHeight) return 0;
 
-    const baseDamage = (height - 2) * 10; // 10 de dano por metro acima de 2
-    const agilityReduction = entity.stats.agi / 200; // AGI reduz até 50%
+    const baseDamage = (height - (DAMAGE_CONFIG.fall.minHeight - 1)) * DAMAGE_CONFIG.fall.damagePerMeter;
+    const agilityReduction = (entity.stats.agi / 100) * DAMAGE_CONFIG.fall.maxAgilityReduction;
 
     return Math.round(baseDamage * (1 - agilityReduction));
   }
@@ -357,16 +358,16 @@ export class DamageCalculator {
   // ===========================================================================
 
   /**
-   * Calcula dano de contra-ataque
+   * Calcula dano de contra-ataque (valores de GameBalance)
    */
   calculateCounterDamage(
     attacker: Entity,
     defender: Entity,
     originalDamage: number
   ): number {
-    // Contra-ataque causa 50% do dano original + bônus de HAB
+    // Contra-ataque causa counterDamagePercent do dano original + bonus de HAB
     const habBonus = defender.stats.hab / 100;
-    return Math.round(originalDamage * 0.5 * (1 + habBonus));
+    return Math.round(originalDamage * COMBAT_CONFIG.counterDamagePercent * (1 + habBonus));
   }
 
   /**
@@ -380,14 +381,14 @@ export class DamageCalculator {
   }
 
   /**
-   * Calcula dano de execução (finisher)
+   * Calcula dano de execucao (finisher) - valores de GameBalance
    */
   calculateExecutionDamage(
     attacker: Entity,
     defender: Entity,
-    hpThreshold: number = 0.2
+    hpThreshold: number = COMBAT_CONFIG.executionThreshold
   ): number {
-    // Se HP do defensor está abaixo do threshold, causa dano massivo
+    // Se HP do defensor esta abaixo do threshold, causa dano massivo
     const hpPercent = defender.stats.hp / defender.stats.maxHp;
 
     if (hpPercent <= hpThreshold) {

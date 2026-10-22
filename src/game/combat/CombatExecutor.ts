@@ -16,6 +16,7 @@ import type { CombatIntent, CombatResolution } from './SimpleCombat.types';
 import { SimpleCombatAction, DEFAULT_COMBAT_CONFIG } from './SimpleCombat.types';
 import { resolveCombat, createIdleIntent } from './SimpleCombatResolver';
 import { sortByExecutionTime } from './TimeResolver';
+import { getEffectiveTime } from '../utils/timeFormatters';
 
 // =============================================================================
 // CONVERSÃO DE AÇÕES
@@ -25,13 +26,15 @@ import { sortByExecutionTime } from './TimeResolver';
  * Converte PlannedAction do PhaseManager em CombatIntent
  */
 export function plannedActionToCombatIntent(action: PlannedAction): CombatIntent {
+  const effectiveTime = getEffectiveTime(action);
+
   switch (action.type) {
     case ActionType.ATTACK:
       return {
         entityId: action.entityId,
         action: SimpleCombatAction.ATTACK,
         targetId: action.targetId,
-        timeMs: action.currentTimeMs,
+        timeMs: effectiveTime,
       };
 
     case ActionType.MOVE:
@@ -39,14 +42,14 @@ export function plannedActionToCombatIntent(action: PlannedAction): CombatIntent
         entityId: action.entityId,
         action: SimpleCombatAction.MOVE,
         targetPosition: action.targetPosition,
-        timeMs: action.currentTimeMs,
+        timeMs: effectiveTime,
       };
 
     case ActionType.DEFEND:
       return {
         entityId: action.entityId,
         action: SimpleCombatAction.DEFEND,
-        timeMs: action.currentTimeMs,
+        timeMs: effectiveTime,
       };
 
     case ActionType.WAIT:

@@ -11,6 +11,18 @@
  */
 
 import type { Entity, Position3D, AttackType } from '../types';
+import {
+  calculateActionTime as calcTime,
+  applyD100WithValue,
+  rollD100,
+  rollD20,
+  actionTypeToTimeType,
+  attackTypeToSubType,
+  defenseTypeToSubType,
+  getBaseTime,
+  type TimeCalculationResult,
+  type DefenseSubType,
+} from '../utils/timeCalculator';
 
 // =============================================================================
 // ENUMS
@@ -57,6 +69,35 @@ export enum ActionType {
 // =============================================================================
 
 /**
+ * Detalhes do cálculo de tempo (para exibição)
+ */
+export interface TimeCalculation {
+  /** Tempo base da ação (da tabela) */
+  baseTime: number;
+  /** Atributos usados no cálculo */
+  attributes: {
+    vel: number;
+    hab: number;
+    agi: number;
+    for: number;
+  };
+  /** Redução calculada dos atributos */
+  reduction: number;
+  /** Multiplicador aplicado */
+  multiplier: number;
+  /** Tempo após aplicar atributos (antes do d100) */
+  timeAfterAttributes: number;
+  /** Rolagem do d100 (só preenchido após execução) */
+  d100Roll?: number;
+  /** Variação do d100 (-49 a +50) */
+  d100Variation?: number;
+  /** Tempo final após d100 */
+  finalTime?: number;
+  /** Se o d100 já foi rolado */
+  d100Rolled: boolean;
+}
+
+/**
  * Ação planejada por uma entidade
  */
 export interface PlannedAction {
@@ -72,10 +113,16 @@ export interface PlannedAction {
   targetPosition?: Position3D;
   /** Tipo de ataque (se for ataque) */
   attackType?: AttackType;
+  /** Tipo de defesa (se for defesa) */
+  defenseType?: string;
+  /** Posição de guarda (sistema tático) */
+  guard?: string;
   /** Tempo base de execução em ms */
   baseTimeMs: number;
-  /** Tempo atual (com modificadores) em ms */
+  /** Tempo atual (com modificadores) em ms - ANTES do d100 */
   currentTimeMs: number;
+  /** Tempo final após d100 (só preenchido na execução) */
+  finalTimeMs?: number;
   /** Se a ação foi modificada após percepção */
   wasModified: boolean;
   /** Penalidade de tempo por modificação (30%) */
@@ -84,6 +131,8 @@ export interface PlannedAction {
   priority: number;
   /** Timestamp de quando a ação foi planejada */
   plannedAt: number;
+  /** Detalhes do cálculo de tempo */
+  calculation?: TimeCalculation;
 }
 
 /**
@@ -288,6 +337,10 @@ class PhaseManager {
 
   /**
    * Planeja uma ação para uma entidade
+   * @param entityId ID da entidade
+   * @param type Tipo de ação
+   * @param options Opções da ação
+   * @param entity Entidade (para calcular tempo baseado em atributos)
    */
   planAction(
     entityId: string,
@@ -297,9 +350,26 @@ class PhaseManager {
       targetPosition?: Position3D;
       attackType?: AttackType;
       baseTimeMs?: number;
-    } = {}
+      defenseType?: string;
+      guard?: string;
+    } = {},
+    entity?: Entity
   ): PlannedAction {
-    const baseTime = options.baseTimeMs || this.getDefaultActionTime(type, options.attackType);
+    let baseTime: number;
+    let currentTime: number;
+    let calculation: TimeCalculation | undefined;
+
+    if (entity && !options.baseTimeMs) {
+      // Calcula tempo baseado nos atributos da entidade
+      const result = this.calculateActionTime(entity, type, options.attackType, options.defenseType);
+      currentTime = result.time;
+      calculation = result.calculation;
+      baseTime = this.getBaseActionTime(type, options.attackType, options.defenseType);
+    } else {
+      // Usa tempo base ou fornecido
+      baseTime = options.baseTimeMs || this.getBaseActionTime(type, options.attackType, options.defenseType);
+      currentTime = baseTime;
+    }
 
     const action: PlannedAction = {
       id: `action_${entityId}_${Date.now()}`,
@@ -308,48 +378,137 @@ class PhaseManager {
       targetId: options.targetId,
       targetPosition: options.targetPosition,
       attackType: options.attackType,
+      defenseType: options.defenseType,
+      guard: options.guard,
       baseTimeMs: baseTime,
-      currentTimeMs: baseTime,
+      currentTimeMs: currentTime,
       wasModified: false,
       modificationPenalty: 0,
       priority: this.calculatePriority(type),
       plannedAt: Date.now(),
+      calculation,
     };
 
     this.state.plannedActions.set(entityId, action);
     console.log(`[PhaseManager] Ação planejada para ${entityId}: ${type}`, {
       targetPosition: action.targetPosition,
+      baseTime,
+      currentTime,
+      calculation,
       fullAction: action,
     });
     return action;
   }
 
   /**
-   * Obtém tempo padrão de uma ação
+   * Obtém tempo BASE de uma ação (antes de aplicar atributos)
+   *
+   * USA A CALCULADORA CENTRALIZADA (utils/timeCalculator.ts)
    */
-  private getDefaultActionTime(type: ActionType, attackType?: AttackType): number {
-    switch (type) {
-      case ActionType.MOVE:
-        return 1000; // 1 segundo base
-      case ActionType.ATTACK:
-        switch (attackType) {
-          case 'jab': return 300;
-          case 'direto': return 500;
-          case 'corte': return 700;
-          case 'estocada': return 600;
-          case 'aparar': return 400;
-          default: return 500;
-        }
-      case ActionType.DEFEND:
-        return 300;
-      case ActionType.WAIT:
-        return 0;
-      case ActionType.USE_ITEM:
-        return 800;
-      case ActionType.SPECIAL:
-        return 1000;
-      default:
-        return 500;
+  private getBaseActionTime(type: ActionType, attackType?: AttackType, defenseType?: string): number {
+    const actionTimeType = actionTypeToTimeType(type);
+    const attackSubType = attackType ? attackTypeToSubType(attackType) : undefined;
+    const defenseSubType = defenseType ? defenseTypeToSubType(defenseType) : undefined;
+    return getBaseTime(actionTimeType, attackSubType, defenseSubType);
+  }
+
+  /**
+   * Calcula tempo de execução baseado nos atributos da entidade
+   * NÃO rola d100 aqui - isso é feito na fase de execução
+   *
+   * USA A CALCULADORA CENTRALIZADA (utils/timeCalculator.ts)
+   */
+  calculateActionTime(
+    entity: Entity,
+    type: ActionType,
+    attackType?: AttackType,
+    defenseType?: string
+  ): { time: number; calculation: TimeCalculation } {
+    // Converte tipos para a calculadora centralizada
+    const actionTimeType = actionTypeToTimeType(type);
+    const attackSubType = attackType ? attackTypeToSubType(attackType) : undefined;
+    const defenseSubType = defenseType ? defenseTypeToSubType(defenseType) : undefined;
+
+    // Usa a calculadora centralizada
+    const result = calcTime(entity, actionTimeType, attackSubType, defenseSubType);
+
+    // Converte o resultado para o formato TimeCalculation do PhaseManager
+    const calculation: TimeCalculation = {
+      baseTime: result.baseTime,
+      attributes: result.attributes,
+      reduction: result.reduction,
+      multiplier: result.multiplier,
+      timeAfterAttributes: result.timeAfterAttributes,
+      d100Rolled: false,
+    };
+
+    console.log(`[PhaseManager] Tempo calculado para ${entity.name}: ${type}`,
+      { baseTime: result.baseTime, reduction: result.reduction.toFixed(1), multiplier: result.multiplier.toFixed(2), timeAfterAttributes: result.timeAfterAttributes }
+    );
+
+    return { time: result.timeAfterAttributes, calculation };
+  }
+
+  /**
+   * Rola o d100 para uma ação e retorna o tempo final
+   * Deve ser chamado na fase de EXECUÇÃO, após a percepção
+   *
+   * USA A CALCULADORA CENTRALIZADA (utils/timeCalculator.ts)
+   */
+  rollD100ForAction(action: PlannedAction): PlannedAction {
+    if (!action.calculation || action.calculation.d100Rolled) {
+      return action;
+    }
+
+    // Usa a calculadora centralizada para rolar d100
+    const d100Roll = rollD100();
+
+    // Cria um TimeCalculationResult temporário para usar applyD100WithValue
+    const tempResult: TimeCalculationResult = {
+      baseTime: action.calculation.baseTime,
+      reduction: action.calculation.reduction,
+      multiplier: action.calculation.multiplier,
+      timeAfterAttributes: action.currentTimeMs,
+      attributes: action.calculation.attributes,
+      weights: { vel: 0, hab: 0, agi: 0, for: 0 }, // Não usado aqui
+      d100Rolled: false,
+    };
+
+    // Aplica o d100 usando a calculadora centralizada
+    const resultWithD100 = applyD100WithValue(tempResult, d100Roll);
+
+    const updatedCalculation: TimeCalculation = {
+      ...action.calculation,
+      d100Roll: resultWithD100.d100Roll,
+      d100Variation: resultWithD100.d100Variation,
+      finalTime: resultWithD100.finalTime,
+      d100Rolled: true,
+    };
+
+    console.log(`[PhaseManager] 🎲 d100 rolado para ${action.entityId}: ${action.type}`,
+      {
+        tempoBase: action.currentTimeMs,
+        d100Roll: resultWithD100.d100Roll,
+        variacao: resultWithD100.d100Variation! > 0 ? `+${resultWithD100.d100Variation}` : resultWithD100.d100Variation,
+        tempoFinal: resultWithD100.finalTime
+      }
+    );
+
+    return {
+      ...action,
+      finalTimeMs: resultWithD100.finalTime,
+      calculation: updatedCalculation,
+    };
+  }
+
+  /**
+   * Rola d100 para todas as ações na fila de execução
+   */
+  rollAllD100(): void {
+    const actions = Array.from(this.state.plannedActions.values());
+    for (const action of actions) {
+      const updatedAction = this.rollD100ForAction(action);
+      this.state.plannedActions.set(action.entityId, updatedAction);
     }
   }
 
@@ -415,13 +574,15 @@ class PhaseManager {
   /**
    * Rola teste de percepção
    * Fórmula: d20 + (PER ÷ 10)
+   *
+   * Usa rollDice centralizado de utils/timeCalculator
    */
   rollPerception(
     entity: Entity,
     targetEntity: Entity,
     difficulty: number = 10
   ): PerceptionResult {
-    const roll = Math.floor(Math.random() * 20) + 1; // d20
+    const roll = rollD20(); // Usa função centralizada
     const perBonus = Math.floor(entity.stats.per / 10);
     const total = roll + perBonus;
     const success = total >= difficulty;
@@ -530,7 +691,7 @@ class PhaseManager {
       return null;
     }
 
-    const baseTime = this.getDefaultActionTime(newType, options.attackType);
+    const baseTime = this.getBaseActionTime(newType, options.attackType);
     const penalty = Math.floor(baseTime * 0.3); // 30% de penalidade
 
     const modifiedAction: PlannedAction = {
@@ -807,6 +968,7 @@ class PhaseManager {
 
   /**
    * Planeja ação de IA para inimigos
+   * Usa os atributos do inimigo para calcular o tempo de execução
    */
   planEnemyAction(enemy: Entity, playerEntities: Entity[]): PlannedAction {
     // IA simples: encontra o jogador mais próximo e ataca ou move
@@ -828,7 +990,7 @@ class PhaseManager {
 
     if (!closestPlayer) {
       // Nenhum alvo, espera
-      return this.planAction(enemy.id, ActionType.WAIT);
+      return this.planAction(enemy.id, ActionType.WAIT, {}, enemy);
     }
 
     // Se está perto o suficiente, ataca
@@ -836,7 +998,7 @@ class PhaseManager {
       return this.planAction(enemy.id, ActionType.ATTACK, {
         targetId: closestPlayer.id,
         attackType: 'direto',
-      });
+      }, enemy);
     }
 
     // Senão, move em direção ao jogador
@@ -853,7 +1015,7 @@ class PhaseManager {
 
     return this.planAction(enemy.id, ActionType.MOVE, {
       targetPosition,
-    });
+    }, enemy);
   }
 }
 

@@ -1,13 +1,25 @@
 /**
  * =============================================================================
- * ATTACK TYPES - TIPOS DE ATAQUE
+ * ATTACK TYPES - TIPOS DE ATAQUE (LEGADO)
  * =============================================================================
  *
- * Define os diferentes tipos de ataques disponíveis no sistema de combate.
- * Baseado no Sistema de Combate RPG v3.
+ * @deprecated Para novos componentes, use config/GameBalance.ts:
+ *   - SWORD_ATTACKS para ataques (cut, thrust)
+ *   - DEFENSES para defesas (parry, dodge)
  *
- * TODO: Fase 4 - Expandir com mais tipos de ataque
+ * Este arquivo contem tipos e configuracoes legadas usadas em partes antigas
+ * do sistema. A FONTE UNICA DE VERDADE para valores de combate e:
+ * config/GameBalance.ts
+ *
+ * Os valores aqui sao importados de GameBalance.ts para manter consistencia.
  */
+
+import {
+  LEGACY_ATTACKS,
+  SWORD_ATTACKS,
+  COMBO_CONFIG,
+  getAttackConfig as getBalanceAttackConfig,
+} from '../config/GameBalance';
 
 // =============================================================================
 // TIPOS DE ATAQUE
@@ -46,112 +58,53 @@ export interface AttackConfig {
   knockbackForce: number;      // Força de empurrão (0-1)
 }
 
-/** Configurações de todos os tipos de ataque */
+/**
+ * Configuracoes de todos os tipos de ataque
+ * FONTE: GameBalance.ts (LEGACY_ATTACKS e SWORD_ATTACKS)
+ */
+function buildAttackConfig(type: string): AttackConfig {
+  const config = getBalanceAttackConfig(type);
+  if (!config) {
+    // Fallback para valores padrao
+    return {
+      name: type,
+      description: 'Ataque',
+      baseTimeMs: 300,
+      timeMultiplier: 1.0,
+      damageMultiplier: 1.0,
+      staminaCost: 10,
+      hitModifier: 0,
+      critModifier: 0,
+      damageType: 'slashing',
+      canBeParried: true,
+      canBeDodged: true,
+      knockbackForce: 0.2,
+    };
+  }
+  return {
+    name: config.namePt,
+    description: config.description,
+    baseTimeMs: config.baseTimeMs,
+    timeMultiplier: config.damageMultiplier, // Usa damageMultiplier como proxy
+    damageMultiplier: config.damageMultiplier,
+    staminaCost: config.staminaCost,
+    hitModifier: config.hitModifier,
+    critModifier: config.critModifier,
+    damageType: config.damageType,
+    canBeParried: config.canBeParried,
+    canBeDodged: config.canBeDodged,
+    knockbackForce: config.knockbackForce,
+  };
+}
+
 export const ATTACK_CONFIGS: Record<AttackType, AttackConfig> = {
-  jab: {
-    name: 'Jab',
-    description: 'Ataque rápido com metade do dano',
-    baseTimeMs: 150,
-    timeMultiplier: 0.5,
-    damageMultiplier: 0.5,
-    staminaCost: 5,
-    hitModifier: 10,
-    critModifier: -5,
-    damageType: 'bludgeoning',
-    canBeParried: true,
-    canBeDodged: true,
-    knockbackForce: 0.1,
-  },
-
-  normal: {
-    name: 'Ataque Normal',
-    description: 'Ataque padrão com dano completo',
-    baseTimeMs: 300,
-    timeMultiplier: 1.0,
-    damageMultiplier: 1.0,
-    staminaCost: 10,
-    hitModifier: 0,
-    critModifier: 0,
-    damageType: 'slashing',
-    canBeParried: true,
-    canBeDodged: true,
-    knockbackForce: 0.2,
-  },
-
-  heavy: {
-    name: 'Ataque Pesado',
-    description: 'Ataque lento mas devastador',
-    baseTimeMs: 500,
-    timeMultiplier: 1.5,
-    damageMultiplier: 1.5,
-    staminaCost: 20,
-    hitModifier: -10,
-    critModifier: 10,
-    damageType: 'slashing',
-    canBeParried: true,
-    canBeDodged: true,
-    knockbackForce: 0.5,
-  },
-
-  thrust: {
-    name: 'Estocada',
-    description: 'Ataque perfurante direto',
-    baseTimeMs: 250,
-    timeMultiplier: 0.8,
-    damageMultiplier: 0.9,
-    staminaCost: 12,
-    hitModifier: 5,
-    critModifier: 15,
-    damageType: 'piercing',
-    canBeParried: true,
-    canBeDodged: true,
-    knockbackForce: 0.1,
-  },
-
-  slash: {
-    name: 'Corte',
-    description: 'Ataque cortante em arco',
-    baseTimeMs: 350,
-    timeMultiplier: 1.1,
-    damageMultiplier: 1.1,
-    staminaCost: 15,
-    hitModifier: 5,
-    critModifier: 5,
-    damageType: 'slashing',
-    canBeParried: true,
-    canBeDodged: true,
-    knockbackForce: 0.3,
-  },
-
-  smash: {
-    name: 'Esmagamento',
-    description: 'Ataque contundente poderoso',
-    baseTimeMs: 450,
-    timeMultiplier: 1.3,
-    damageMultiplier: 1.3,
-    staminaCost: 18,
-    hitModifier: -5,
-    critModifier: 0,
-    damageType: 'bludgeoning',
-    canBeParried: false,
-    canBeDodged: true,
-    knockbackForce: 0.6,
-  },
-
-  special: {
-    name: 'Especial',
-    description: 'Habilidade especial',
-    baseTimeMs: 400,
-    timeMultiplier: 1.0,
-    damageMultiplier: 1.2,
-    staminaCost: 25,
-    hitModifier: 0,
-    critModifier: 10,
-    damageType: 'magical',
-    canBeParried: false,
-    canBeDodged: true,
-    knockbackForce: 0.4,
-  },
+  jab: buildAttackConfig('jab'),
+  normal: buildAttackConfig('normal'),
+  heavy: buildAttackConfig('heavy'),
+  thrust: buildAttackConfig('thrust'),
+  slash: buildAttackConfig('slash'),
+  smash: buildAttackConfig('smash'),
+  special: buildAttackConfig('special'),
 };
 
 // =============================================================================
@@ -167,37 +120,17 @@ export interface ComboDefinition {
   maxTimeBetweenMs: number;  // Tempo máximo entre ataques para manter combo
 }
 
-/** Combos pré-definidos */
-export const COMBO_DEFINITIONS: ComboDefinition[] = [
-  {
-    name: 'Jab Duplo',
-    sequence: ['jab', 'jab'],
-    bonusDamage: 10,
-    bonusSpeed: 5,
-    maxTimeBetweenMs: 500,
-  },
-  {
-    name: 'Combo Básico',
-    sequence: ['jab', 'normal', 'heavy'],
-    bonusDamage: 25,
-    bonusSpeed: 0,
-    maxTimeBetweenMs: 600,
-  },
-  {
-    name: 'Rajada Rápida',
-    sequence: ['jab', 'jab', 'thrust'],
-    bonusDamage: 20,
-    bonusSpeed: 10,
-    maxTimeBetweenMs: 400,
-  },
-  {
-    name: 'Golpe Devastador',
-    sequence: ['normal', 'slash', 'heavy'],
-    bonusDamage: 35,
-    bonusSpeed: -5,
-    maxTimeBetweenMs: 700,
-  },
-];
+/**
+ * Combos pre-definidos
+ * FONTE: GameBalance.ts (COMBO_CONFIG)
+ */
+export const COMBO_DEFINITIONS: ComboDefinition[] = COMBO_CONFIG.combos.map(combo => ({
+  name: combo.name,
+  sequence: combo.sequence as AttackType[],
+  bonusDamage: combo.bonusDamage,
+  bonusSpeed: combo.bonusSpeed,
+  maxTimeBetweenMs: combo.maxTimeBetweenMs,
+}));
 
 // =============================================================================
 // UTILITÁRIOS

@@ -542,9 +542,10 @@ export const EntityList: React.FC<EntityListProps> = ({
         });
 
         // Cria ação de ataque
+        // O tempo será calculado automaticamente baseado nos atributos da entidade
         planAction(selectedEntity.id, 'attack' as any, {
           targetId: clickedEntity.id,
-          baseTimeMs: 500,
+          attackType: 'direto', // Tipo de ataque padrão
         });
 
         // Reseta modo de ação

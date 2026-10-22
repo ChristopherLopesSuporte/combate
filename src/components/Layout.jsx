@@ -24,6 +24,7 @@ const Layout = ({ children }) => {
     { path: '/calculadora', nome: 'Calculadora' },
     { path: '/exemplo', nome: 'Exemplo: Marcus' },
     { path: '/jogo', nome: 'Jogo 3D' },
+    { path: '/duelo', nome: 'Duelo continuo' },
   ];
 
   return (

@@ -27,6 +27,7 @@ import {
   type PerceptionResult,
   type ConflictEvent,
 } from '../systems/PhaseManager';
+import { combatEventStore } from '../ui/CombatHistory';
 
 // =============================================================================
 // ESTADO INICIAL
@@ -524,6 +525,7 @@ export const useGameStore = create<GameStore>()(
 
         /**
          * Planeja ação para uma entidade
+         * O tempo é calculado baseado nos atributos da entidade
          */
         planAction: (
           entityId: string,
@@ -533,15 +535,25 @@ export const useGameStore = create<GameStore>()(
             targetPosition?: Position3D;
             attackType?: string;
             baseTimeMs?: number;
+            defenseType?: string;
+            guard?: string;
           } = {}
         ) => {
+          const { entities } = get();
+          const entity = entities.find(e => e.id === entityId);
+
           console.log('[gameStore.planAction] Recebido:', {
             entityId,
             type,
             options,
             targetPosition: options.targetPosition,
+            entityName: entity?.name,
+            entityStats: entity?.stats,
+            hasEntity: !!entity,
           });
-          const action = phaseManager.planAction(entityId, type, options as any);
+
+          // Passa a entidade para o PhaseManager calcular o tempo baseado nos atributos
+          const action = phaseManager.planAction(entityId, type, options as any, entity);
           console.log('[gameStore.planAction] Ação criada:', action);
           set(
             (state) => ({
@@ -637,15 +649,35 @@ export const useGameStore = create<GameStore>()(
 
         /**
          * Finaliza percepção e inicia execução
+         * Rola o d100 para todas as ações AQUI, após a fase de percepção
          */
         finishPerception: () => {
+          // Rola o d100 para todas as ações antes de iniciar a execução
+          phaseManager.rollAllD100();
+
           phaseManager.finishPerception();
           const queue = phaseManager.getState().executionQueue;
+
+          // Atualiza as ações no state com os valores finais (com d100)
+          const updatedActions = phaseManager.getPlannedActions();
+
+          console.log('[gameStore] finishPerception - Ações com d100 rolado:',
+            updatedActions.map(a => ({
+              entity: a.entityId,
+              type: a.type,
+              tempoBase: a.currentTimeMs,
+              d100: a.calculation?.d100Roll,
+              variacao: a.calculation?.d100Variation,
+              tempoFinal: a.finalTimeMs
+            }))
+          );
+
           set(
             {
               turnPhase: TurnPhase.EXECUTION,
               gamePhase: 'execution',
               executionQueue: queue,
+              plannedActions: updatedActions, // Atualiza com valores finais
               isExecutingPhase: true,
             },
             false,
@@ -678,11 +710,153 @@ export const useGameStore = create<GameStore>()(
 
         /**
          * Finaliza execução e inicia verificação de conflitos
+         * Processa todas as ações planejadas (movimentos, ataques, etc.)
          */
         finishExecution: () => {
+          const { entities, plannedActions, currentTurn } = get();
+          let updatedEntities = [...entities];
+          let timeMs = 0; // Tempo acumulado na timeline
+
+          // Ordena ações por tempo FINAL (com d100) - mais rápido primeiro
+          const sortedActions = [...plannedActions].sort(
+            (a, b) => (a.finalTimeMs ?? a.currentTimeMs) - (b.finalTimeMs ?? b.currentTimeMs)
+          );
+
+          console.log('[gameStore] Executando ações ordenadas por tempo FINAL:',
+            sortedActions.map(a => `${a.entityId}: ${a.type} (base: ${a.currentTimeMs}ms, final: ${a.finalTimeMs ?? a.currentTimeMs}ms)`)
+          );
+
+          // Rastreia quem está defendendo e quando a defesa ficou pronta
+          const defenseReadyAt: Map<string, number> = new Map();
+
+          // Processa cada ação
+          for (const action of sortedActions) {
+            const entity = updatedEntities.find(e => e.id === action.entityId);
+            if (!entity || entity.stats.hp <= 0) continue;
+
+            timeMs = action.currentTimeMs;
+
+            // MOVIMENTO
+            if (action.type === ActionType.MOVE && action.targetPosition) {
+              console.log(`[gameStore] ${entity.name} move para`, action.targetPosition);
+
+              // Registra evento de movimento
+              combatEventStore.addEvent({
+                turnNumber: currentTurn,
+                timeMs,
+                type: 'move',
+                actorId: entity.id,
+                actorName: entity.name,
+                actorColor: entity.color,
+                description: `Moveu para posição (${action.targetPosition[0].toFixed(1)}, ${action.targetPosition[2].toFixed(1)})`,
+                isPlayerAction: entity.isPlayerControlled,
+              });
+
+              updatedEntities = updatedEntities.map(e =>
+                e.id === action.entityId
+                  ? { ...e, position: action.targetPosition! }
+                  : e
+              );
+            }
+
+            // DEFESA - registra que a entidade está defendendo
+            if (action.type === ActionType.DEFEND) {
+              defenseReadyAt.set(entity.id, timeMs);
+
+              combatEventStore.addEvent({
+                turnNumber: currentTurn,
+                timeMs,
+                type: 'defend',
+                actorId: entity.id,
+                actorName: entity.name,
+                actorColor: entity.color,
+                description: `Preparou defesa`,
+                isPlayerAction: entity.isPlayerControlled,
+              });
+            }
+
+            // ATAQUE
+            if (action.type === ActionType.ATTACK && action.targetId) {
+              const target = updatedEntities.find(e => e.id === action.targetId);
+              if (target && target.stats.hp > 0) {
+                // Verifica se o alvo está defendendo e se a defesa foi preparada antes do ataque
+                const targetDefenseTime = defenseReadyAt.get(target.id);
+                const isDefending = targetDefenseTime !== undefined && targetDefenseTime < timeMs;
+
+                // Registra evento de ataque
+                combatEventStore.addEvent({
+                  turnNumber: currentTurn,
+                  timeMs,
+                  type: 'attack',
+                  actorId: entity.id,
+                  actorName: entity.name,
+                  actorColor: entity.color,
+                  targetId: target.id,
+                  targetName: target.name,
+                  targetColor: target.color,
+                  description: `Atacou ${target.name}`,
+                  isPlayerAction: entity.isPlayerControlled,
+                });
+
+                if (isDefending) {
+                  // Ataque bloqueado!
+                  console.log(`[gameStore] ${target.name} BLOQUEOU o ataque de ${entity.name}! (defesa em ${targetDefenseTime}ms vs ataque em ${timeMs}ms)`);
+
+                  combatEventStore.addEvent({
+                    turnNumber: currentTurn,
+                    timeMs: timeMs + 10,
+                    type: 'block',
+                    actorId: target.id,
+                    actorName: target.name,
+                    actorColor: target.color,
+                    targetId: entity.id,
+                    targetName: entity.name,
+                    targetColor: entity.color,
+                    damage: 0,
+                    description: `${target.name} bloqueou o ataque!`,
+                    isPlayerAction: target.isPlayerControlled,
+                  });
+                } else {
+                  // Ataque acerta! Calcula dano base (FOR / 5, mínimo 10)
+                  const baseDamage = Math.max(10, Math.floor(entity.stats.for / 5));
+                  const hpBefore = target.stats.hp;
+                  const newHp = Math.max(0, hpBefore - baseDamage);
+
+                  console.log(`[gameStore] ${entity.name} ataca ${target.name} por ${baseDamage} de dano (HP: ${hpBefore} -> ${newHp})`);
+
+                  // Registra evento de dano
+                  combatEventStore.addEvent({
+                    turnNumber: currentTurn,
+                    timeMs: timeMs + 10, // Pequeno delay após o ataque
+                    type: 'damage',
+                    actorId: entity.id,
+                    actorName: entity.name,
+                    actorColor: entity.color,
+                    targetId: target.id,
+                    targetName: target.name,
+                    targetColor: target.color,
+                    damage: baseDamage,
+                    hpBefore,
+                    hpAfter: newHp,
+                    description: `${target.name} recebeu ${baseDamage} de dano`,
+                    isPlayerAction: entity.isPlayerControlled,
+                  });
+
+                  updatedEntities = updatedEntities.map(e =>
+                    e.id === action.targetId
+                      ? { ...e, stats: { ...e.stats, hp: newHp } }
+                      : e
+                  );
+                }
+              }
+            }
+          }
+
+          // Atualiza entidades e muda de fase
           phaseManager.finishExecution();
           set(
             {
+              entities: updatedEntities,
               turnPhase: TurnPhase.CONFLICT_CHECK,
               gamePhase: 'conflict_check',
               isExecutingPhase: false,
@@ -718,7 +892,10 @@ export const useGameStore = create<GameStore>()(
               'finishConflictCheck_backToPerception'
             );
           } else {
+            // Avança para o próximo turno
             const state = phaseManager.getState();
+            console.log('[gameStore] Avançando para turno', state.currentTurn);
+
             set(
               {
                 turnPhase: TurnPhase.PLANNING,
@@ -728,6 +905,8 @@ export const useGameStore = create<GameStore>()(
                 perceptionResults: [],
                 conflicts: [],
                 executionQueue: [],
+                selectedEntityId: null, // Limpa seleção
+                isExecutingPhase: false,
               },
               false,
               'finishConflictCheck_nextTurn'

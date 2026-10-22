@@ -12,6 +12,7 @@ import React, { useCallback, useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { ActionType, TurnPhase } from '../systems/PhaseManager';
 import type { PlannedAction, PerceptionResult } from '../systems/PhaseManager';
+import { getEffectiveTime } from '../utils/timeFormatters';
 
 // =============================================================================
 // HELPERS
@@ -85,6 +86,7 @@ const ActionItem: React.FC<ActionItemProps> = ({
   isEnemy = false,
 }) => {
   const penaltyMs = action.wasModified ? action.modificationPenalty : 0;
+  const calc = action.calculation;
 
   return (
     <div
@@ -117,32 +119,66 @@ const ActionItem: React.FC<ActionItemProps> = ({
         <span className="text-gray-400 text-sm flex items-center gap-2">
           <span>{getActionIcon(action.type)}</span>
           {formatActionDescription(action, entities)}
-        </span>
-        <span className="text-orange-400 text-xs font-mono">
-          ⏱️ {action.currentTimeMs}ms
-          {action.wasModified && (
-            <span className="text-red-400 ml-2 font-bold">
-              (+{penaltyMs}ms penalidade)
-            </span>
+          {action.attackType && (
+            <span className="text-purple-400 text-xs ml-1">({action.attackType})</span>
           )}
         </span>
+
+        {/* Cálculo explícito do tempo */}
+        {calc && (
+          <div className="text-xs font-mono mt-1 p-2 bg-black/30 rounded border border-gray-700">
+            <div className="text-gray-500 mb-1">📊 Cálculo de Tempo:</div>
+            <div className="text-blue-300">
+              Base: {calc.baseTime}ms
+            </div>
+            <div className="text-cyan-300">
+              Atributos: VEL={calc.attributes.vel} HAB={calc.attributes.hab} AGI={calc.attributes.agi} FOR={calc.attributes.for}
+            </div>
+            <div className="text-yellow-300">
+              Redução: {calc.reduction.toFixed(1)}% → Mult: {calc.multiplier.toFixed(2)}
+            </div>
+            <div className="text-green-300 font-bold">
+              = {calc.timeAfterAttributes}ms (antes do d100)
+            </div>
+            {calc.d100Rolled && (
+              <div className="text-orange-300 mt-1 border-t border-gray-600 pt-1">
+                🎲 d100: {calc.d100Roll} → Variação: {calc.d100Variation! > 0 ? '+' : ''}{calc.d100Variation}ms
+                <div className="text-white font-bold">
+                  Tempo Final: {calc.finalTime}ms
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tempo resumido se não houver cálculo detalhado */}
+        {!calc && (
+          <span className="text-orange-400 text-xs font-mono">
+            ⏱️ {getEffectiveTime(action)}ms
+            {action.wasModified && (
+              <span className="text-red-400 ml-2 font-bold">
+                (+{penaltyMs}ms penalidade)
+              </span>
+            )}
+          </span>
+        )}
       </div>
 
-      {/* Botão de mudar ação (só para unidades do jogador) */}
-      {!isEnemy && (
-        <button
-          onClick={() => onChangeAction(entity.id)}
-          className="
-            px-4 py-2 bg-blue-600 hover:bg-blue-500
-            rounded-lg text-white font-bold text-sm
-            transition-all duration-300 hover:scale-105
-            shadow-lg hover:shadow-blue-500/40
-            whitespace-nowrap
-          "
-        >
-          Mudar Ação
-        </button>
-      )}
+      {/* Botão de mudar ação (para todas as unidades) */}
+      <button
+        onClick={() => onChangeAction(entity.id)}
+        className={`
+          px-4 py-2 rounded-lg text-white font-bold text-sm
+          transition-all duration-300 hover:scale-105
+          shadow-lg whitespace-nowrap
+          ${isEnemy
+            ? 'bg-red-600 hover:bg-red-500 hover:shadow-red-500/40'
+            : 'bg-blue-600 hover:bg-blue-500 hover:shadow-blue-500/40'
+          }
+        `}
+      >
+        Mudar Ação
+      </button>
     </div>
   );
 };
@@ -194,7 +230,7 @@ const PerceptionResultItem: React.FC<PerceptionResultItemProps> = ({
                 }
               </span>
               <span className="text-orange-400 text-xs font-mono">
-                ⏱️ ~{targetAction.currentTimeMs}ms
+                ⏱️ ~{getEffectiveTime(targetAction)}ms
               </span>
             </>
           )}
@@ -244,22 +280,40 @@ export const PerceptionPanel: React.FC<PerceptionPanelProps> = ({
     [plannedActions, playerEntities]
   );
 
+  // Ações dos inimigos
+  const enemyActions = useMemo(
+    () => plannedActions.filter(a => enemyEntities.some(e => e.id === a.entityId)),
+    [plannedActions, enemyEntities]
+  );
+
   // Resultados de percepção bem sucedidos
   const successfulPerceptions = useMemo(
     () => perceptionResults.filter(r => r.success),
     [perceptionResults]
   );
 
-  // Handler para rolar todas as percepções
+  // Handler para rolar todas as percepções (bidirecional)
   const handleRollAllPerceptions = useCallback(() => {
+    // Jogadores percebem inimigos
     for (const player of playerEntities) {
       for (const enemy of enemyEntities) {
-        // Verifica se já rolou
         const alreadyRolled = perceptionResults.some(
           r => r.entityId === player.id && r.targetId === enemy.id
         );
         if (!alreadyRolled) {
           rollPerception(player.id, enemy.id);
+        }
+      }
+    }
+
+    // Inimigos percebem jogadores
+    for (const enemy of enemyEntities) {
+      for (const player of playerEntities) {
+        const alreadyRolled = perceptionResults.some(
+          r => r.entityId === enemy.id && r.targetId === player.id
+        );
+        if (!alreadyRolled) {
+          rollPerception(enemy.id, player.id);
         }
       }
     }
@@ -327,7 +381,36 @@ export const PerceptionPanel: React.FC<PerceptionPanelProps> = ({
             })}
             {playerActions.length === 0 && (
               <p className="text-gray-500 italic text-center py-4">
-                Nenhuma ação planejada
+                Nenhuma ação planejada para aliados
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* Ações dos Inimigos */}
+        <section className="mb-8">
+          <h3 className="text-lg font-bold text-red-400 border-b-2 border-red-500 pb-2 mb-4">
+            ⚔️ Ações dos Inimigos
+          </h3>
+          <div className="flex flex-col gap-3">
+            {enemyActions.map(action => {
+              const entity = enemyEntities.find(e => e.id === action.entityId);
+              if (!entity) return null;
+
+              return (
+                <ActionItem
+                  key={action.id}
+                  entity={entity}
+                  action={action}
+                  entities={entities}
+                  onChangeAction={handleChangeAction}
+                  isEnemy={true}
+                />
+              );
+            })}
+            {enemyActions.length === 0 && (
+              <p className="text-gray-500 italic text-center py-4">
+                Nenhuma ação planejada para inimigos
               </p>
             )}
           </div>
@@ -378,6 +461,82 @@ export const PerceptionPanel: React.FC<PerceptionPanelProps> = ({
                         plannedActions={plannedActions}
                       />
                     ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+
+        {/* Seção: O que os Inimigos Perceberam */}
+        <section className="mb-8">
+          <h3 className="text-lg font-bold text-red-400 border-b-2 border-red-500 pb-2 mb-4">
+            👁️ O que os Inimigos Perceberam
+          </h3>
+
+          {/* Resultados por inimigo */}
+          {enemyEntities.map(observer => {
+            const results = perceptionResults.filter(r => r.entityId === observer.id);
+            const successful = results.filter(r => r.success);
+
+            return (
+              <div key={observer.id} className="mb-4 p-4 bg-gray-800/50 rounded-lg border border-red-500/30">
+                <strong className="text-red-400 block mb-3">
+                  {observer.name} percebeu:
+                </strong>
+
+                {results.length === 0 ? (
+                  <span className="text-gray-500 italic">Aguardando rolagem...</span>
+                ) : successful.length === 0 ? (
+                  <span className="text-gray-500">❌ Não percebeu nada</span>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {successful.map((result, idx) => {
+                      const target = entities.find(e => e.id === result.targetId);
+                      const targetAction = plannedActions.find(a => a.entityId === result.targetId);
+
+                      if (!target) return null;
+
+                      return (
+                        <div key={idx} className="p-4 bg-green-950/50 rounded-lg border-l-4 border-green-500 transition-all hover:bg-green-900/50 hover:translate-x-1">
+                          {/* Rolagem */}
+                          <div className="text-sm text-gray-400 mb-3 font-mono">
+                            🎲 {result.roll} + {result.perBonus} = <strong className="text-green-400 text-base">{result.total}</strong>
+                            <span className="mx-2 text-gray-600">vs</span>
+                            <span>DC {result.difficulty}</span>
+                            {result.total >= result.difficulty + 10 && (
+                              <span className="ml-3 text-yellow-400 font-bold animate-pulse">✨ Sucesso Crítico!</span>
+                            )}
+                          </div>
+
+                          {/* Info do alvo (jogador) */}
+                          <div className="flex items-center gap-4">
+                            <div
+                              className="w-12 h-12 rounded-full flex items-center justify-center text-xl ring-2 ring-green-500"
+                              style={{ backgroundColor: target.color }}
+                            >
+                              {target.name[0]}
+                            </div>
+                            <div className="flex-1 flex flex-col gap-1">
+                              <strong className="text-green-400">{target.name}</strong>
+                              {targetAction && (
+                                <>
+                                  <span className="text-gray-400 text-sm">
+                                    {result.infoRevealed.confidence > 0.7
+                                      ? formatActionDescription(targetAction, entities)
+                                      : `Vai fazer algo... (${getActionTypeName(targetAction.type)})`
+                                    }
+                                  </span>
+                                  <span className="text-orange-400 text-xs font-mono">
+                                    ⏱️ ~{getEffectiveTime(targetAction)}ms
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

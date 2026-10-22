@@ -15,6 +15,7 @@ import React, { useCallback, useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { TurnPhase, ConflictType, ActionType } from '../systems/PhaseManager';
 import type { ConflictEvent, PlannedAction } from '../systems/PhaseManager';
+import { getEffectiveTime } from '../utils/timeFormatters';
 
 // =============================================================================
 // TIPOS
@@ -147,7 +148,7 @@ const InvolvedEntity: React.FC<InvolvedEntityProps> = ({ entity, action, isPlaye
               <span>{getActionIcon(action.type)}</span>
               <span>{action.type}</span>
               <span className="text-orange-400 text-xs font-mono">
-                ({action.currentTimeMs}ms)
+                ({getEffectiveTime(action)}ms)
               </span>
             </div>
           )}

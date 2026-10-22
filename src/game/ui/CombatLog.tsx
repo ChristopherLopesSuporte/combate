@@ -8,21 +8,14 @@
  */
 
 import React, { useEffect, useRef } from 'react';
+import { EVENT_VISUALS, type CombatEventType } from '../config/CombatVisuals';
 
 // =============================================================================
 // TIPOS
 // =============================================================================
 
-/** Tipo de mensagem de combate */
-export type CombatLogType =
-  | 'attack'    // Ataque normal
-  | 'critical'  // Acerto crítico
-  | 'miss'      // Errou
-  | 'damage'    // Dano causado
-  | 'heal'      // Cura
-  | 'death'     // Morte
-  | 'info'      // Informação geral
-  | 'system';   // Sistema
+/** Tipo de mensagem de combate - usa os mesmos tipos do CombatVisuals */
+export type CombatLogType = CombatEventType;
 
 /** Entrada no log de combate */
 export interface CombatLogEntry {
@@ -46,29 +39,17 @@ interface CombatLogProps {
 }
 
 // =============================================================================
-// CORES POR TIPO
+// CORES E ÍCONES - USANDO CONFIGURAÇÃO CENTRALIZADA
 // =============================================================================
 
-const LOG_COLORS: Record<CombatLogType, string> = {
-  attack: 'text-orange-400',
-  critical: 'text-yellow-400',
-  miss: 'text-gray-400',
-  damage: 'text-red-400',
-  heal: 'text-green-400',
-  death: 'text-purple-400',
-  info: 'text-blue-400',
-  system: 'text-gray-500',
+/** Obtém a cor do tipo de log a partir do config centralizado */
+const getLogColor = (type: CombatLogType): string => {
+  return EVENT_VISUALS[type]?.color ?? 'text-gray-400';
 };
 
-const LOG_ICONS: Record<CombatLogType, string> = {
-  attack: '⚔️',
-  critical: '💥',
-  miss: '❌',
-  damage: '🩸',
-  heal: '💚',
-  death: '💀',
-  info: 'ℹ️',
-  system: '⚙️',
+/** Obtém o ícone do tipo de log a partir do config centralizado */
+const getLogIcon = (type: CombatLogType): string => {
+  return EVENT_VISUALS[type]?.icon ?? '❓';
 };
 
 // =============================================================================
@@ -138,8 +119,8 @@ interface CombatLogItemProps {
 }
 
 const CombatLogItem: React.FC<CombatLogItemProps> = ({ entry }) => {
-  const colorClass = LOG_COLORS[entry.type];
-  const icon = LOG_ICONS[entry.type];
+  const colorClass = getLogColor(entry.type);
+  const icon = getLogIcon(entry.type);
 
   // Formata timestamp
   const time = new Date(entry.timestamp).toLocaleTimeString('pt-BR', {
@@ -186,8 +167,8 @@ export const CombatLogCompact: React.FC<CombatLogCompactProps> = ({
     return null;
   }
 
-  const colorClass = LOG_COLORS[lastEntry.type];
-  const icon = LOG_ICONS[lastEntry.type];
+  const colorClass = getLogColor(lastEntry.type);
+  const icon = getLogIcon(lastEntry.type);
 
   return (
     <div className="absolute top-1/3 left-1/2 transform -translate-x-1/2 bg-gray-900 bg-opacity-90 rounded-lg px-4 py-2 animate-fadeIn">

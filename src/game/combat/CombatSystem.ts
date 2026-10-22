@@ -14,6 +14,11 @@
 import type { Entity, AttackResult, Position3D } from '../types';
 import { DamageCalculator, CombatRollResult, DiceRollResult } from './DamageCalculator';
 import { AttackType, ATTACK_CONFIGS } from './AttackTypes';
+import {
+  calculateActionTime,
+  attackTypeToSubType,
+} from '../utils/timeCalculator';
+import { distance } from '../utils/MathUtils';
 
 // =============================================================================
 // TIPOS DO SISTEMA DE COMBATE
@@ -360,38 +365,25 @@ class CombatSystem {
 
   /**
    * Calcula o tempo de ataque em ms
-   * Baseado no Sistema de Combate RPG v3
+   *
+   * USA A CALCULADORA CENTRALIZADA (utils/timeCalculator.ts)
    */
   calculateAttackTime(entity: Entity, attackType: AttackType): number {
-    const stats = entity.stats;
-    const config = ATTACK_CONFIGS[attackType];
-
-    // IC = Índice de Combate (quanto menor, mais rápido)
-    // IC = (VEL×0.30 + HAB×0.25 + AGI×0.20 + FOR×0.25) / 50
-    const ic = this.calculateIC(stats.vel, stats.hab, stats.agi, stats.for);
-
-    // Tempo base do tipo de ataque * multiplicador de tempo * IC
-    const baseTime = config.baseTimeMs;
-    const finalTime = baseTime * ic * config.timeMultiplier;
-
-    return Math.round(finalTime);
+    // Usa a calculadora centralizada para consistência
+    const attackSubType = attackTypeToSubType(attackType);
+    const result = calculateActionTime(entity, 'attack', attackSubType);
+    return result.timeAfterAttributes;
   }
 
   /**
    * Calcula o tempo de defesa em ms
+   *
+   * USA A CALCULADORA CENTRALIZADA (utils/timeCalculator.ts)
    */
   calculateDefenseTime(entity: Entity, defenseType: 'parry' | 'dodge'): number {
-    const stats = entity.stats;
-
-    if (defenseType === 'parry') {
-      // Aparar: VEL×0.25 + HAB×0.30 + AGI×0.20 + FOR×0.25
-      const ic = this.calculateICDefense(stats.vel, stats.hab, stats.agi, stats.for, 'parry');
-      return Math.round(200 * ic); // 200ms base para aparar
-    } else {
-      // Esquiva: VEL×0.20 + HAB×0.20 + AGI×0.40 + FOR×0.20
-      const ic = this.calculateICDefense(stats.vel, stats.hab, stats.agi, stats.for, 'dodge');
-      return Math.round(150 * ic); // 150ms base para esquiva
-    }
+    // Usa a calculadora centralizada para defesa
+    const result = calculateActionTime(entity, 'defend');
+    return result.timeAfterAttributes;
   }
 
   /**
@@ -440,45 +432,16 @@ class CombatSystem {
     }
   }
 
-  /**
-   * Calcula Índice de Combate (IC)
-   * Baseado no Sistema v3
-   */
-  private calculateIC(vel: number, hab: number, agi: number, forAttr: number): number {
-    // IC para armas (pesos padrão)
-    const ic = (vel * 0.30 + hab * 0.25 + agi * 0.20 + forAttr * 0.25) / 50;
-    return Math.max(0.20, ic); // Mínimo 0.20 para seres sobrenaturais
-  }
-
-  /**
-   * Calcula IC defensivo
-   */
-  private calculateICDefense(
-    vel: number,
-    hab: number,
-    agi: number,
-    forAttr: number,
-    type: 'parry' | 'dodge'
-  ): number {
-    if (type === 'parry') {
-      return (vel * 0.25 + hab * 0.30 + agi * 0.20 + forAttr * 0.25) / 50;
-    } else {
-      return (vel * 0.20 + hab * 0.20 + agi * 0.40 + forAttr * 0.20) / 50;
-    }
-  }
-
   // ===========================================================================
   // UTILITÁRIOS
   // ===========================================================================
 
   /**
    * Calcula distância entre duas entidades
+   * Usa função centralizada do MathUtils
    */
   calculateDistance(pos1: Position3D, pos2: Position3D): number {
-    const dx = pos2[0] - pos1[0];
-    const dy = pos2[1] - pos1[1];
-    const dz = pos2[2] - pos1[2];
-    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return distance(pos1, pos2);
   }
 
   /**

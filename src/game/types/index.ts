@@ -187,7 +187,7 @@ export interface GameState {
 
 // Tipos do sistema de fases (importados de PhaseManager)
 export { TurnPhase, ActionType, ConflictType } from '../systems/PhaseManager';
-export type { PlannedAction, PerceptionResult, ConflictEvent, PerceivedInfo } from '../systems/PhaseManager';
+export type { PlannedAction, PerceptionResult, ConflictEvent, PerceivedInfo, TimeCalculation } from '../systems/PhaseManager';
 
 /**
  * Ações do Zustand Store
@@ -324,13 +324,23 @@ export type GameStore = GameState & GameActions;
 // COMBATE
 // =============================================================================
 
-/** Tipos de ataque disponíveis */
+/**
+ * Tipos de ataque disponíveis
+ *
+ * @deprecated Para novos componentes, use config/CombatVisuals.ts:
+ *   - SwordAttackType: 'cut' | 'thrust'
+ *   - DefenseType: 'parry' | 'dodge'
+ *
+ * Este tipo legado é mantido para compatibilidade.
+ */
 export type AttackType =
-  | 'jab'       // Ataque rápido
-  | 'direto'    // Ataque direto
-  | 'corte'     // Ataque cortante
-  | 'estocada'  // Ataque perfurante
-  | 'aparar';   // Defesa
+  | 'jab'       // Ataque rápido (legado)
+  | 'direto'    // Ataque direto (legado)
+  | 'corte'     // Ataque cortante -> use 'cut'
+  | 'estocada'  // Ataque perfurante -> use 'thrust'
+  | 'aparar'    // Defesa -> use 'parry'
+  | 'cut'       // Corte (oficial)
+  | 'thrust';   // Estocada (oficial)
 
 /** Resultado de um ataque */
 export interface AttackResult {

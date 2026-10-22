@@ -385,33 +385,28 @@ const Game3D: React.FC = () => {
       setTurnPhase(phase);
       useGameStore.getState().setGamePhase(phase as any);
 
-      // Se entrou em fase de planejamento, planeja ações dos inimigos
-      if (phase === 'planning') {
-        const currentEntities = useGameStore.getState().entities;
-        const enemies = currentEntities.filter((e) => !e.isPlayerControlled);
-        const players = currentEntities.filter((e) => e.isPlayerControlled);
-
-        // Registra inimigos no sistema de decisão se não estiverem
-        enemies.forEach((enemy) => {
-          if (!decisionSystem.getState(enemy.id)) {
-            decisionSystem.registerEntity(enemy.id);
-          }
-        });
-
-        // Planeja ações dos inimigos
-        if (enemies.length > 0) {
-          decisionSystem.planAllEnemyActions(enemies, players);
-
-          // Adiciona ações dos inimigos ao TimelineManager
-          const enemyActions = decisionSystem.getPlannedEnemyActions();
-          enemyActions.forEach((action, entityId) => {
-            timelineManager.planAction(entityId, {
-              type: action.type,
-              target: action.target,
-            });
-          });
-        }
-      }
+      // DESATIVADO: IA automática para inimigos
+      // Jogador controla todos os personagens manualmente
+      // if (phase === 'planning') {
+      //   const currentEntities = useGameStore.getState().entities;
+      //   const enemies = currentEntities.filter((e) => !e.isPlayerControlled);
+      //   const players = currentEntities.filter((e) => e.isPlayerControlled);
+      //   enemies.forEach((enemy) => {
+      //     if (!decisionSystem.getState(enemy.id)) {
+      //       decisionSystem.registerEntity(enemy.id);
+      //     }
+      //   });
+      //   if (enemies.length > 0) {
+      //     decisionSystem.planAllEnemyActions(enemies, players);
+      //     const enemyActions = decisionSystem.getPlannedEnemyActions();
+      //     enemyActions.forEach((action, entityId) => {
+      //       timelineManager.planAction(entityId, {
+      //         type: action.type,
+      //         target: action.target,
+      //       });
+      //     });
+      //   }
+      // }
 
       // Se entrou em execução, detecta conflitos iniciais
       if (phase === 'execution') {
@@ -684,10 +679,11 @@ const Game3D: React.FC = () => {
       {/* NOVOS COMPONENTES DO PROMPT 9 */}
       {/* ================================================================== */}
 
-      {/* Painel de Percepção */}
+      {/* Painel de Percepção - esconder quando ActionSelector está aberto */}
       <PerceptionPanel
-        isOpen={true}
+        isOpen={!showActionSelector}
         onChangeAction={(entityId) => {
+          console.log('[Game3D] onChangeAction chamado para:', entityId);
           setActionSelectorEntity(entityId);
           setShowActionSelector(true);
         }}

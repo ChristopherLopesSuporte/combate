@@ -97,9 +97,9 @@ export const GridClickHandler: React.FC<GridClickHandlerProps> = ({
         });
 
         // Planeja a ação de movimento (não move ainda!)
+        // O tempo será calculado automaticamente baseado nos atributos da entidade
         planAction(selectedEntity.id, ActionType.MOVE, {
           targetPosition,
-          baseTimeMs: 500, // Tempo base para movimento
         });
 
         // Reseta modo de ação

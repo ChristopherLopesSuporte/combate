@@ -18,6 +18,8 @@ import { useGameStore } from '../store/gameStore';
 import { ActionType, TurnPhase } from '../systems/PhaseManager';
 import type { PlannedAction } from '../systems/PhaseManager';
 import type { Entity, Position3D } from '../types';
+import { getEffectiveTime } from '../utils/timeFormatters';
+import { ACTION_HEX_COLORS, type ActionVisualType } from '../config/CombatVisuals';
 
 // =============================================================================
 // CONSTANTES
@@ -27,14 +29,17 @@ const ARROW_HEIGHT = 0.3;
 const INDICATOR_OPACITY = 0.8;
 const ANIMATION_SPEED = 2;
 
-// Cores por tipo de ação
-const ACTION_COLORS: Record<ActionType, string> = {
-  [ActionType.MOVE]: '#22c55e',      // Verde
-  [ActionType.ATTACK]: '#ef4444',    // Vermelho
-  [ActionType.DEFEND]: '#3b82f6',    // Azul
-  [ActionType.WAIT]: '#a855f7',      // Roxo
-  [ActionType.USE_ITEM]: '#f59e0b',  // Laranja
-  [ActionType.SPECIAL]: '#ec4899',   // Rosa
+/** Mapeia ActionType para ActionVisualType e obtém cor hex */
+const getActionColor = (actionType: ActionType): string => {
+  const mapping: Record<ActionType, ActionVisualType> = {
+    [ActionType.MOVE]: 'move',
+    [ActionType.ATTACK]: 'attack',
+    [ActionType.DEFEND]: 'defend',
+    [ActionType.WAIT]: 'wait',
+    [ActionType.USE_ITEM]: 'use_item',
+    [ActionType.SPECIAL]: 'special',
+  };
+  return ACTION_HEX_COLORS[mapping[actionType]] ?? '#888888';
 };
 
 // =============================================================================
@@ -51,7 +56,7 @@ interface MovementArrowProps {
 const MovementArrow: React.FC<MovementArrowProps> = ({
   from,
   to,
-  color = ACTION_COLORS[ActionType.MOVE],
+  color = getActionColor(ActionType.MOVE),
   isEnemy = false,
 }) => {
   const arrowRef = useRef<THREE.Group>(null);
@@ -273,7 +278,7 @@ const DefendIndicator: React.FC<DefendIndicatorProps> = ({
     }
   });
 
-  const color = ACTION_COLORS[ActionType.DEFEND];
+  const color = getActionColor(ActionType.DEFEND);
 
   return (
     <group ref={shieldRef} position={[position[0], ARROW_HEIGHT + 0.5, position[2]]}>
@@ -349,7 +354,7 @@ const WaitIndicator: React.FC<WaitIndicatorProps> = ({
     }
   });
 
-  const color = ACTION_COLORS[ActionType.WAIT];
+  const color = getActionColor(ActionType.WAIT);
 
   return (
     <group
@@ -409,7 +414,7 @@ const ItemIndicator: React.FC<ItemIndicatorProps> = ({ position }) => {
     }
   });
 
-  const color = ACTION_COLORS[ActionType.USE_ITEM];
+  const color = getActionColor(ActionType.USE_ITEM);
 
   return (
     <group ref={indicatorRef} position={[position[0], ARROW_HEIGHT + 0.5, position[2]]}>
@@ -461,7 +466,7 @@ const SpecialIndicator: React.FC<SpecialIndicatorProps> = ({
     }
   });
 
-  const color = ACTION_COLORS[ActionType.SPECIAL];
+  const color = getActionColor(ActionType.SPECIAL);
 
   return (
     <group position={[position[0], ARROW_HEIGHT + 0.5, position[2]]}>
@@ -609,7 +614,7 @@ export const PlannedActionIndicators: React.FC<PlannedActionIndicatorsProps> = (
             from={entity.position}
             to={target.position}
             isEnemy={isEnemy}
-            timeMs={action.currentTimeMs}
+            timeMs={getEffectiveTime(action)}
           />
         );
 

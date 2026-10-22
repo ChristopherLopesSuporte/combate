@@ -13,6 +13,7 @@ import SobrenaturaisPage from './pages/Sobrenaturais';
 import CalculadoraPage from './pages/Calculadora';
 import ExemploPage from './pages/Exemplo';
 import JogoPage from './pages/Jogo';
+import DueloPage from './pages/Duelo';
 
 const App = () => {
   return (
@@ -31,6 +32,7 @@ const App = () => {
           <Route path="/calculadora" element={<CalculadoraPage />} />
           <Route path="/exemplo" element={<ExemploPage />} />
           <Route path="/jogo" element={<JogoPage />} />
+          <Route path="/duelo" element={<DueloPage />} />
         </Routes>
       </Layout>
     </Router>

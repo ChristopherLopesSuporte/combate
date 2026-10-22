@@ -11,6 +11,13 @@ import React, { useState, useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { ActionType } from '../systems/PhaseManager';
 import type { Entity, Position3D, AttackType } from '../types';
+import {
+  SWORD_ATTACKS,
+  SWORD_DEFENSES,
+  type SwordAttackType,
+  type DefenseType,
+} from '../config/CombatVisuals';
+import { calculateIC } from '../combat/TimeCalculator';
 
 // =============================================================================
 // TIPOS
@@ -86,12 +93,34 @@ const ACTION_OPTIONS: ActionOption[] = [
   },
 ];
 
-const ATTACK_TYPES: { type: AttackType; label: string; timeMs: number; damage: string }[] = [
-  { type: 'jab', label: 'Jab (Rápido)', timeMs: 300, damage: 'Baixo' },
-  { type: 'direto', label: 'Direto', timeMs: 500, damage: 'Médio' },
-  { type: 'corte', label: 'Corte', timeMs: 700, damage: 'Alto' },
-  { type: 'estocada', label: 'Estocada', timeMs: 600, damage: 'Médio-Alto' },
-  { type: 'aparar', label: 'Aparar (Defesa)', timeMs: 400, damage: '-' },
+// Tipos de ataque usando valores centralizados de CombatVisuals
+const ATTACK_TYPE_OPTIONS: { type: SwordAttackType; label: string; timeMs: number; damage: number }[] = [
+  {
+    type: 'cut',
+    label: SWORD_ATTACKS.cut.namePt,
+    timeMs: SWORD_ATTACKS.cut.baseTimeMs,
+    damage: SWORD_ATTACKS.cut.baseDamage
+  },
+  {
+    type: 'thrust',
+    label: SWORD_ATTACKS.thrust.namePt,
+    timeMs: SWORD_ATTACKS.thrust.baseTimeMs,
+    damage: SWORD_ATTACKS.thrust.baseDamage
+  },
+];
+
+// Tipos de defesa usando valores centralizados
+const DEFENSE_TYPE_OPTIONS: { type: DefenseType; label: string; timeMs: number }[] = [
+  {
+    type: 'parry',
+    label: SWORD_DEFENSES.parry.namePt,
+    timeMs: SWORD_DEFENSES.parry.baseTimeMs
+  },
+  {
+    type: 'dodge',
+    label: SWORD_DEFENSES.dodge.namePt,
+    timeMs: SWORD_DEFENSES.dodge.baseTimeMs
+  },
 ];
 
 // =============================================================================
@@ -157,37 +186,50 @@ const TargetSelector: React.FC<TargetSelectorProps> = ({
 // =============================================================================
 
 interface AttackTypeSelectorProps {
-  selectedType: AttackType;
-  onSelect: (type: AttackType) => void;
+  selectedType: SwordAttackType;
+  onSelect: (type: SwordAttackType) => void;
+  entity: Entity;
 }
 
 const AttackTypeSelector: React.FC<AttackTypeSelectorProps> = ({
   selectedType,
   onSelect,
+  entity,
 }) => {
+  // Calcula tempo estimado com IC aplicado (igual ao TacticalCombatPanel)
+  const calculateEstimatedTime = (attackType: SwordAttackType) => {
+    const attackData = SWORD_ATTACKS[attackType];
+    const ic = calculateIC(entity, attackData.icWeights);
+    const estimatedTimeMs = Math.round(attackData.baseTimeMs * ic);
+    return { ic, estimatedTimeMs };
+  };
+
   return (
     <div className="space-y-2">
-      {ATTACK_TYPES.map((attack) => (
-        <button
-          key={attack.type}
-          onClick={() => onSelect(attack.type)}
-          className={`w-full flex items-center justify-between p-3 rounded transition-colors ${
-            selectedType === attack.type
-              ? 'bg-blue-900 border border-blue-500'
-              : 'bg-gray-800 hover:bg-gray-700'
-          }`}
-        >
-          <div className="text-left">
-            <div className="text-sm font-medium text-white">{attack.label}</div>
-            <div className="text-xs text-gray-400">
-              Tempo: {attack.timeMs}ms | Dano: {attack.damage}
+      {ATTACK_TYPE_OPTIONS.map((attack) => {
+        const { ic, estimatedTimeMs } = calculateEstimatedTime(attack.type);
+        return (
+          <button
+            key={attack.type}
+            onClick={() => onSelect(attack.type)}
+            className={`w-full flex items-center justify-between p-3 rounded transition-colors ${
+              selectedType === attack.type
+                ? 'bg-blue-900 border border-blue-500'
+                : 'bg-gray-800 hover:bg-gray-700'
+            }`}
+          >
+            <div className="text-left">
+              <div className="text-sm font-medium text-white">{attack.label}</div>
+              <div className="text-xs text-gray-400">
+                ~{estimatedTimeMs}ms | IC: {Math.round(ic * 100)}% | Dano: {attack.damage}
+              </div>
             </div>
-          </div>
-          {selectedType === attack.type && (
-            <span className="text-blue-400">✓</span>
-          )}
-        </button>
-      ))}
+            {selectedType === attack.type && (
+              <span className="text-blue-400">✓</span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 };
@@ -280,14 +322,18 @@ export const ActionSelector: React.FC<ActionSelectorProps> = ({
   const [selectedAction, setSelectedAction] = useState<ActionType>(ActionType.WAIT);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<Position3D | null>(null);
-  const [selectedAttackType, setSelectedAttackType] = useState<AttackType>('direto');
+  const [selectedAttackType, setSelectedAttackType] = useState<SwordAttackType>('cut');
   const [step, setStep] = useState<'action' | 'details'>('action');
 
-  // Alvos disponíveis (inimigos vivos)
-  const availableTargets = useMemo(
-    () => entities.filter((e) => !e.isPlayerControlled && e.stats.hp > 0),
-    [entities]
-  );
+  // Alvos disponíveis (entidades opostas vivas)
+  // Se a entidade atual é controlada pelo jogador, alvo são inimigos
+  // Se a entidade atual é inimigo, alvo são jogadores
+  const availableTargets = useMemo(() => {
+    if (!entity) return [];
+    return entities.filter((e) =>
+      e.isPlayerControlled !== entity.isPlayerControlled && e.stats.hp > 0
+    );
+  }, [entities, entity]);
 
   // Opção de ação atual
   const currentOption = ACTION_OPTIONS.find((o) => o.type === selectedAction);
@@ -318,7 +364,7 @@ export const ActionSelector: React.FC<ActionSelectorProps> = ({
     setSelectedAction(ActionType.WAIT);
     setSelectedTarget(null);
     setSelectedPosition(null);
-    setSelectedAttackType('direto');
+    setSelectedAttackType('cut');
     setStep('action');
     onClose();
   };
@@ -330,7 +376,7 @@ export const ActionSelector: React.FC<ActionSelectorProps> = ({
   if (!isOpen || !entity) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black bg-opacity-70">
       <div className="bg-gray-900 rounded-lg shadow-2xl border border-gray-700 w-96 max-h-[80vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-gray-700">
@@ -409,6 +455,7 @@ export const ActionSelector: React.FC<ActionSelectorProps> = ({
                   <AttackTypeSelector
                     selectedType={selectedAttackType}
                     onSelect={setSelectedAttackType}
+                    entity={entity}
                   />
                 </div>
               )}

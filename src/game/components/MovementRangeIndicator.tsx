@@ -10,6 +10,7 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import type { Entity } from '../types';
+import { createCircleGeometry, createCircleBorderGeometry } from '../utils/GeometryUtils';
 
 // =============================================================================
 // TIPOS
@@ -40,29 +41,11 @@ export const MovementRangeIndicator: React.FC<MovementRangeIndicatorProps> = ({
   const radius = entity.stats.speed || 5;
   const position = entity.position;
 
-  // Geometria do círculo preenchido
-  const circleGeometry = useMemo(() => {
-    return new THREE.CircleGeometry(radius, 64);
-  }, [radius]);
+  // Geometria do círculo preenchido (usa utilitário centralizado)
+  const circleGeometry = useMemo(() => createCircleGeometry(radius), [radius]);
 
-  // Geometria da borda do círculo
-  const borderGeometry = useMemo(() => {
-    const points: THREE.Vector3[] = [];
-    const segments = 64;
-
-    for (let i = 0; i <= segments; i++) {
-      const theta = (i / segments) * Math.PI * 2;
-      points.push(
-        new THREE.Vector3(
-          Math.cos(theta) * radius,
-          0,
-          Math.sin(theta) * radius
-        )
-      );
-    }
-
-    return new THREE.BufferGeometry().setFromPoints(points);
-  }, [radius]);
+  // Geometria da borda do círculo (usa utilitário centralizado)
+  const borderGeometry = useMemo(() => createCircleBorderGeometry(radius), [radius]);
 
   return (
     <group position={[position[0], 0.02, position[2]]}>
@@ -111,29 +94,11 @@ export const AnimatedRangeIndicator: React.FC<AnimatedRangeIndicatorProps> = ({
   const radius = entity.stats.speed || 5;
   const position = entity.position;
 
-  // Geometria do círculo preenchido
-  const circleGeometry = useMemo(() => {
-    return new THREE.CircleGeometry(radius, 64);
-  }, [radius]);
+  // Geometria do círculo preenchido (usa utilitário centralizado)
+  const circleGeometry = useMemo(() => createCircleGeometry(radius), [radius]);
 
-  // Geometria da borda
-  const borderGeometry = useMemo(() => {
-    const points: THREE.Vector3[] = [];
-    const segments = 64;
-
-    for (let i = 0; i <= segments; i++) {
-      const theta = (i / segments) * Math.PI * 2;
-      points.push(
-        new THREE.Vector3(
-          Math.cos(theta) * radius,
-          0,
-          Math.sin(theta) * radius
-        )
-      );
-    }
-
-    return new THREE.BufferGeometry().setFromPoints(points);
-  }, [radius]);
+  // Geometria da borda (usa utilitário centralizado)
+  const borderGeometry = useMemo(() => createCircleBorderGeometry(radius), [radius]);
 
   return (
     <group position={[position[0], 0.02, position[2]]}>
