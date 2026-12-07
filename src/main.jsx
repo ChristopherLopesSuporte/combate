@@ -4,14 +4,13 @@ import './index.css'
 import App from './App.jsx'
 
 const MesaVirtual = lazy(() => import('./map/MesaVirtual.tsx'))
-const ehMapa = window.location.pathname.replace(/\/+$/, '') === '/map'
+const Fichas = lazy(() => import('./fichas/Fichas.tsx'))
+const rota = window.location.pathname.replace(/\/+$/, '')
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {ehMapa ? (
-      <Suspense fallback={null}>
-        <MesaVirtual />
-      </Suspense>
+    {rota === '/map' || rota === '/fichas' ? (
+      <Suspense fallback={null}>{rota === '/map' ? <MesaVirtual /> : <Fichas />}</Suspense>
     ) : (
       <App />
     )}

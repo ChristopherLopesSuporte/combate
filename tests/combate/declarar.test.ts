@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { criarHumano } from '../../combate/controladores/humano.ts';
 import { criarRoteiro } from '../../combate/controladores/roteiro.ts';
 import { direcaoRelativa, perguntarAoJogador, textoAcao, textoMotivo } from '../../combate/declarar.ts';
-import { duelarRoteiros, LADOS_PADRAO } from '../../combate/lote.ts';
+import { duelarRoteiros, LADOS_PLAYTEST } from '../../combate/lote.ts';
 import { simularDuelo } from '../../combate/motor.ts';
 import { registroEmTexto } from '../../combate/registro.ts';
 import type { Visao } from '../../combate/tipos.ts';
@@ -29,7 +29,7 @@ test('declarar: direções em relação ao inimigo, com a mesma direita do motor
 
 test('declarar: textos curtos de motivo e ação', () => {
   assert.equal(textoMotivo({ tipo: 'percebe', percepcao: 1, categorias: ['golpe'] }), 'Percebe: vem um golpe');
-  assert.equal(textoMotivo({ tipo: 've', percepcao: 1, detalhes: [{ categoria: 'golpe', golpe: 'corte', arma: 'espadaLonga', lado: 'esquerda' }] }), 'Vê: corte de espada longa, vindo da esquerda');
+  assert.equal(textoMotivo({ tipo: 've', percepcao: 1, detalhes: [{ categoria: 'golpe', golpe: 'corte', arma: 'espadaLonga', nomeArma: 'Espada longa', lado: 'esquerda' }] }), 'Vê: corte de espada longa, vindo da esquerda');
   assert.equal(textoMotivo({ tipo: 'atingido', local: 'braco', gravidade: 'serio' }), 'Você foi atingido: sério no braço');
   assert.equal(textoAcao({ tipo: 'ataque', golpe: 'estocada', segurar: true }), 'Estocada, segurando');
   assert.equal(
@@ -40,15 +40,15 @@ test('declarar: textos curtos de motivo e ação', () => {
 });
 
 const comHumano = (opcoes: Partial<Parameters<typeof criarHumano>[0]>) => {
-  const [l, e] = LADOS_PADRAO();
+  const [l, e] = LADOS_PLAYTEST();
   return simularDuelo(
     [
       {
-        dados: l.dados,
+        ficha: l.ficha,
         pos: l.pos,
-        controlador: criarHumano({ id: 'lanceiro', roteiro: criarRoteiro(l.roteiro, { eu: l.dados, inimigo: e.dados }), decisoes: [], ...opcoes }),
+        controlador: criarHumano({ id: 'lanceiro', roteiro: criarRoteiro(l.roteiro, { eu: l.ficha, inimigo: e.ficha }), decisoes: [], ...opcoes }),
       },
-      { dados: e.dados, pos: e.pos, controlador: criarRoteiro(e.roteiro, { eu: e.dados, inimigo: l.dados }) },
+      { ficha: e.ficha, pos: e.pos, controlador: criarRoteiro(e.roteiro, { eu: e.ficha, inimigo: l.ficha }) },
     ],
     { semente: 2 },
   );
@@ -57,7 +57,7 @@ const comHumano = (opcoes: Partial<Parameters<typeof criarHumano>[0]>) => {
 test('humano: sem decisões e "roteiro joga o resto", o duelo é o roteiro x roteiro', () => {
   const r = comHumano({ depois: 'roteiro', perguntarQuando: perguntarAoJogador });
   assert.ok(r.fim);
-  assert.equal(registroEmTexto(r.registro), registroEmTexto(duelarRoteiros(LADOS_PADRAO(), 2).registro));
+  assert.equal(registroEmTexto(r.registro), registroEmTexto(duelarRoteiros(LADOS_PLAYTEST(), 2).registro));
 });
 
 test('humano: fila vazia no começo e "manter" fora das perguntas, ele não se mexe', () => {

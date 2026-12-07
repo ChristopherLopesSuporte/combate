@@ -15,7 +15,6 @@ import {
   type Footprint,
   type MapSize,
 } from '../../shared/grid.ts';
-import { CONFIG_PADRAO } from '../../combate/config.ts';
 import CartaoDecisao from './combate/CartaoDecisao.tsx';
 import CenaCombate from './combate/CenaCombate.tsx';
 import LinhaDoTempo from './combate/LinhaDoTempo.tsx';
@@ -23,8 +22,6 @@ import PainelCombate from './combate/PainelCombate.tsx';
 import { useDuelo } from './combate/useDuelo.ts';
 
 const MAPA: MapSize = { widthCells: 40, heightCells: 30 };
-// No modo combate o chão é a arena do playtest, em quadrados do motor.
-const ARENA: MapSize = { widthCells: CONFIG_PADRAO.arena.largura, heightCells: CONFIG_PADRAO.arena.altura };
 const CHAO = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 // Pequeno afastamento do chão para as linhas não piscarem junto com ele.
 const ACIMA_DO_CHAO = 0.002;
@@ -169,7 +166,9 @@ export default function MesaVirtual() {
   const [modoCombate, setModoCombate] = useState(false);
   const duelo = useDuelo(modoCombate);
 
-  const mapa = modoCombate ? ARENA : MAPA;
+  // No modo combate o chão é a arena do duelo na tela, em quadrados do motor.
+  const arena: MapSize = { widthCells: duelo.simulada.arena.largura, heightCells: duelo.simulada.arena.altura };
+  const mapa = modoCombate ? arena : MAPA;
   const { width, height } = mapSizeMeters(mapa);
   const celulaDoPonto = (p: THREE.Vector3): Cell => ({
     cx: Math.min(Math.max(worldToCell(p.x), 0), mapa.widthCells - 1),
@@ -185,7 +184,7 @@ export default function MesaVirtual() {
   return (
     <div className="fixed inset-0 bg-stone-950">
       <Canvas
-        key={modoCombate ? 'combate' : 'mesa'}
+        key={modoCombate ? `combate-${arena.widthCells}x${arena.heightCells}` : 'mesa'}
         camera={{ position: modoCombate ? [width / 2, 8, height + 6] : [width / 2, 14, height + 8], fov: 45 }}
       >
         <color attach="background" args={['#0c0a09']} />
@@ -223,7 +222,7 @@ export default function MesaVirtual() {
 
         {gradeVisivel && <Grade map={mapa} />}
         {modoCombate ? (
-          <CenaCombate quadro={duelo.quadro} largura={ARENA.widthCells} altura={ARENA.heightCells} />
+          <CenaCombate quadro={duelo.quadro} largura={arena.widthCells} altura={arena.heightCells} cores={duelo.cores} />
         ) : (
           pecas.map((p) => <PecaNaMesa key={p.id} peca={p} controles={controles} onMover={(d) => moverPeca(p.id, d)} />)
         )}

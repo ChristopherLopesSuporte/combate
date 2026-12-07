@@ -2,9 +2,8 @@
 // Só usa a Visao (o que o personagem percebeu e o próprio corpo) e as fichas, que os dois conhecem.
 
 import { comConfig, type Config, type ConfigParcial } from '../config.ts';
-import { ARMAS } from '../dados/armas.ts';
-import { direitaDe, distancia, dentroDaArena, escala, espacoAteParede, girar, norma, prod, soma, sub, unitario } from '../espaco.ts';
-import type { Acao, Controlador, Cs, DadosPersonagem, Detalhe, Golpe, LadoCorte, PassoPedido, Vetor, Visao } from '../tipos.ts';
+import { direitaDe, distancia, dentroDaArena, escala, espacoAteParede, girar, norma, paredesDe, prod, soma, sub, unitario } from '../espaco.ts';
+import type { Acao, Controlador, Cs, Detalhe, Ficha, Golpe, LadoCorte, PassoPedido, Vetor, Visao } from '../tipos.ts';
 
 // ---------------------------------------------------------------------------
 // O arquivo de dados
@@ -117,7 +116,7 @@ const conferirItem = (x: unknown, onde: string, erros: string[], podeAtacar = tr
       case 'realinhar':
         return o[k] === true;
       case 'trocarArma':
-        return typeof o.trocarArma === 'string' && o.trocarArma in ARMAS;
+        return typeof o.trocarArma === 'string' && o.trocarArma.trim() !== '';
       default:
         return false;
     }
@@ -186,13 +185,15 @@ const ESPERA_MINIMA = 5;
 // ---------------------------------------------------------------------------
 
 export interface OpcoesRoteiro {
-  eu: DadosPersonagem;
-  inimigo: DadosPersonagem;
+  eu: Ficha;
+  inimigo: Ficha;
   config?: ConfigParcial;
 }
 
 export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlador => {
   const config: Config = comConfig(opcoes.config);
+  // Paredes com o meio corpo dele.
+  const paredes = paredesDe(config, opcoes.eu);
   const fichaInimigo = opcoes.inimigo;
   let ataques = 0;
   let esperouNaDistancia = false;
@@ -222,12 +223,12 @@ export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlad
     let arma = v.eu.arma;
     // O personagem conhece a própria arma: não pede golpe que o alcance mínimo ou a parede impedem.
     const podeAtacar = (golpe: Golpe) => {
-      const dg = arma ? ARMAS[arma]?.golpes[golpe] : undefined;
+      const dg = arma ? opcoes.eu.armas[arma]?.golpes[golpe] : undefined;
       if (!dg) return false;
       if (dg.alcance && distancia(pos, alvo) < dg.alcance[0]) return false;
       const mira = unitario(sub(alvo, pos));
-      if (espacoAteParede(pos, escala(mira, -1), config) < dg.espaco.atras) return false;
-      const lados = Math.min(espacoAteParede(pos, direitaDe(mira), config), espacoAteParede(pos, escala(direitaDe(mira), -1), config));
+      if (espacoAteParede(pos, escala(mira, -1), paredes) < dg.espaco.atras) return false;
+      const lados = Math.min(espacoAteParede(pos, direitaDe(mira), paredes), espacoAteParede(pos, escala(direitaDe(mira), -1), paredes));
       return dg.espaco.lado <= 0 || lados >= dg.espaco.lado;
     };
     const livreBracos = () => {
@@ -240,14 +241,14 @@ export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlad
       const dir = direitaDe(frente);
       if (l === 'direita') return dir;
       if (l === 'esquerda') return escala(dir, -1);
-      return espacoAteParede(pos, dir, config) >= espacoAteParede(pos, escala(dir, -1), config) ? dir : escala(dir, -1);
+      return espacoAteParede(pos, dir, paredes) >= espacoAteParede(pos, escala(dir, -1), paredes) ? dir : escala(dir, -1);
     };
     const passos = (lista: PassoPedido[]) => {
       if (lista.length > 0) acoes.push({ tipo: 'passos', passos: lista });
     };
     const andar = (d: Vetor, tamanho: 'meio' | 'inteiro') => {
       const novo = soma(pos, escala(d, tamanho === 'meio' ? 0.5 : 1));
-      if (!dentroDaArena(novo, config)) return;
+      if (!dentroDaArena(novo, paredes)) return;
       pos = novo;
       passos([{ direcao: d, tamanho }]);
     };
@@ -259,10 +260,10 @@ export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlad
         const dir = oitoDirecoes(sub(alvo, pos));
         const inteiro = soma(pos, dir);
         const meio = soma(pos, escala(dir, 0.5));
-        if (dentroDaArena(inteiro, config) && distancia(inteiro, alvo) >= n - TOLERANCIA / 2) {
+        if (dentroDaArena(inteiro, paredes) && distancia(inteiro, alvo) >= n - TOLERANCIA / 2) {
           lista.push({ direcao: dir, tamanho: 'inteiro' });
           pos = inteiro;
-        } else if (dentroDaArena(meio, config) && distancia(meio, alvo) < d) {
+        } else if (dentroDaArena(meio, paredes) && distancia(meio, alvo) < d) {
           lista.push({ direcao: dir, tamanho: 'meio' });
           pos = meio;
         } else break;
@@ -282,7 +283,7 @@ export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlad
           const meio = soma(pos, escala(dir, 0.5));
           const tamanho = distancia(inteiro, alvo) <= n + TOLERANCIA ? 'inteiro' : 'meio';
           const novo = tamanho === 'inteiro' ? inteiro : meio;
-          if (!dentroDaArena(novo, config) || distancia(novo, alvo) <= d) continue;
+          if (!dentroDaArena(novo, paredes) || distancia(novo, alvo) <= d) continue;
           lista.push({ direcao: dir, tamanho });
           pos = novo;
           andou = true;
@@ -354,7 +355,7 @@ export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlad
   // Sem nada para reagir e com o corpo livre.
   const planoPadrao = (v: Visao): Acao[] => {
     const d = v.inimigo.distancia;
-    const atras = espacoAteParede(v.eu.pos, sub(v.eu.pos, v.inimigo.pos), config);
+    const atras = espacoAteParede(v.eu.pos, sub(v.eu.pos, v.inimigo.pos), paredes);
     const pronto = esperouNaDistancia && v.motivos.some((m) => m.tipo === 'acordou');
     const tenta = (itens: Item[]) => {
       const p = plano(v, itens, false);
@@ -382,7 +383,7 @@ export const criarRoteiro = (roteiro: Roteiro, opcoes: OpcoesRoteiro): Controlad
       const g = p.detalhes.find((d): d is Extract<Detalhe, { categoria: 'golpe' }> => d.categoria === 'golpe');
       if (!g) continue;
       lembretesMarcados.add(p.id);
-      const tempos = fichaInimigo.armas[g.arma]?.golpes[g.golpe];
+      const tempos = fichaInimigo.armas[g.arma]?.golpes[g.golpe]?.tempos.normal;
       if (!tempos) continue;
       const armado = p.inicio + tempos.armacao;
       const retomada = armado + tempos.execucao;

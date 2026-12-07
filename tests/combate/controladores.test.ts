@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESPADACHIM, LANCEIRO } from '../../combate/dados/personagens.ts';
+import { ESPADACHIM, LANCEIRO } from '../../combate/dados/playtest.ts';
 import { simularDuelo } from '../../combate/motor.ts';
 import { registroEmTexto } from '../../combate/registro.ts';
 import { criarRoteiro, lerRoteiro, type Roteiro } from '../../combate/controladores/roteiro.ts';
 import { ROTEIROS } from '../../combate/controladores/padrao.ts';
 import { criarHumano, type Decisao } from '../../combate/controladores/humano.ts';
-import { duelarRoteiros, LADOS_PADRAO, rodarLote } from '../../combate/lote.ts';
-import type { Acao, Controlador, DadosPersonagem, Motivo, MovimentoVisto, PercepcaoVista, Vetor, Visao } from '../../combate/tipos.ts';
+import { duelarRoteiros, LADOS_PLAYTEST, rodarLote } from '../../combate/lote.ts';
+import type { Acao, Controlador, Ficha, Motivo, MovimentoVisto, PercepcaoVista, Vetor, Visao } from '../../combate/tipos.ts';
 
 // ---------------------------------------------------------------------------
 // Roteiro com visões feitas à mão
@@ -23,7 +23,7 @@ interface Cena {
   fila?: Acao[];
   percepcoes?: PercepcaoVista[];
 }
-const visao = (eu: DadosPersonagem, outro: DadosPersonagem, c: Cena): Visao => ({
+const visao = (eu: Ficha, outro: Ficha, c: Cena): Visao => ({
   t: c.t ?? 0,
   motivos: c.motivos ?? [{ tipo: 'inicio' }],
   eu: {
@@ -157,8 +157,8 @@ test('roteiro no motor: espadachim defende às cegas a estocada (pronta no 26) e
   const estoca: Controlador = { decidir: (v) => (v.motivos.some((m) => m.tipo === 'inicio') ? [{ tipo: 'ataque', golpe: 'estocada' }] : undefined) };
   const { registro } = simularDuelo(
     [
-      { dados: LANCEIRO, controlador: estoca, pos: { x: 3, y: 5 } },
-      { dados: ESPADACHIM, controlador: espadachim(parado), pos: { x: 8.5, y: 5 } },
+      { ficha: LANCEIRO, controlador: estoca, pos: { x: 3, y: 5 } },
+      { ficha: ESPADACHIM, controlador: espadachim(parado), pos: { x: 8.5, y: 5 } },
     ],
     { dados: [4] },
   );
@@ -189,8 +189,8 @@ test('regra de ouro: o roteiro não recebe nada do inimigo antes de perceber', (
   };
   simularDuelo(
     [
-      { dados: LANCEIRO, controlador: passo, pos: { x: 3, y: 5 } },
-      { dados: ESPADACHIM, controlador: espiao, pos: { x: 8.5, y: 5 } },
+      { ficha: LANCEIRO, controlador: passo, pos: { x: 3, y: 5 } },
+      { ficha: ESPADACHIM, controlador: espiao, pos: { x: 8.5, y: 5 } },
     ],
     { dados: [4] },
   );
@@ -206,12 +206,12 @@ test('regra de ouro: o roteiro não recebe nada do inimigo antes de perceber', (
 // ---------------------------------------------------------------------------
 
 test('lote: mesma semente, mesmo duelo; todo duelo termina', () => {
-  const a = rodarLote({ n: 12, semente: 1 });
-  const b = rodarLote({ n: 12, semente: 1 });
+  const a = rodarLote({ n: 12, semente: 1, lados: LADOS_PLAYTEST() });
+  const b = rodarLote({ n: 12, semente: 1, lados: LADOS_PLAYTEST() });
   assert.deepEqual(a, b);
   const total = a.lados[0].vitorias + a.lados[1].vitorias + a.ambosFora + a.semVencedor.limite + a.semVencedor.parado;
   assert.equal(total, 12);
-  assert.equal(registroEmTexto(duelarRoteiros(LADOS_PADRAO(), 7).registro), registroEmTexto(duelarRoteiros(LADOS_PADRAO(), 7).registro));
+  assert.equal(registroEmTexto(duelarRoteiros(LADOS_PLAYTEST(), 7).registro), registroEmTexto(duelarRoteiros(LADOS_PLAYTEST(), 7).registro));
 });
 
 // ---------------------------------------------------------------------------
@@ -219,14 +219,14 @@ test('lote: mesma semente, mesmo duelo; todo duelo termina', () => {
 // ---------------------------------------------------------------------------
 
 const duelarComHumano = (decisoes: Decisao[], perguntarQuando?: (v: Visao) => boolean) => {
-  const [l, e] = LADOS_PADRAO();
+  const [l, e] = LADOS_PLAYTEST();
   return simularDuelo(
     [
-      { dados: l.dados, pos: l.pos, controlador: criarRoteiro(l.roteiro, { eu: l.dados, inimigo: e.dados }) },
+      { ficha: l.ficha, pos: l.pos, controlador: criarRoteiro(l.roteiro, { eu: l.ficha, inimigo: e.ficha }) },
       {
-        dados: e.dados,
+        ficha: e.ficha,
         pos: e.pos,
-        controlador: criarHumano({ id: 'espadachim', roteiro: criarRoteiro(e.roteiro, { eu: e.dados, inimigo: l.dados }), decisoes, perguntarQuando }),
+        controlador: criarHumano({ id: 'espadachim', roteiro: criarRoteiro(e.roteiro, { eu: e.ficha, inimigo: l.ficha }), decisoes, perguntarQuando }),
       },
     ],
     { semente: 3 },
@@ -252,7 +252,7 @@ test('humano: deixando sempre o roteiro decidir, o duelo é igual ao roteiro x r
   }
   assert.ok(r.fim, 'terminou');
   assert.ok(decisoes.length > 2, 'parou mais de uma vez');
-  assert.equal(registroEmTexto(r.registro), registroEmTexto(duelarRoteiros(LADOS_PADRAO(), 3).registro));
+  assert.equal(registroEmTexto(r.registro), registroEmTexto(duelarRoteiros(LADOS_PLAYTEST(), 3).registro));
 });
 
 test('humano: a decisão dele vale no lugar do roteiro', () => {

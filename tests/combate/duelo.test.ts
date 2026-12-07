@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESPADACHIM, LANCEIRO } from '../../combate/dados/personagens.ts';
+import { ESPADACHIM, LANCEIRO } from '../../combate/dados/playtest.ts';
 import { simularDuelo, type Lutador } from '../../combate/motor.ts';
 import type { Evento, Registro } from '../../combate/registro.ts';
 import { registroEmTexto } from '../../combate/registro.ts';
@@ -28,7 +28,7 @@ const temEm = (reg: Registro, t: number, evento: Evento, quem?: string) =>
   assert.ok(achar(reg, t, evento, quem), `esperava "${evento}"${quem ? ` de ${quem}` : ''} no ${t}\n${registroEmTexto(reg)}`);
 
 const lanceiroAtacando = (x: number): Lutador => ({
-  dados: LANCEIRO,
+  ficha: LANCEIRO,
   controlador: fixo([PASSO_FRENTE, ESTOCADA]),
   pos: { x, y: 5 },
 });
@@ -37,7 +37,7 @@ test('1. Consequências: o espadachim recua e escapa por 2cs', () => {
   const { registro: reg } = simularDuelo([
     lanceiroAtacando(1 + DESLOCA),
     {
-      dados: ESPADACHIM,
+      ficha: ESPADACHIM,
       controlador: fixo([], (v) => (percebeGolpe(v) ? [PASSO_TRAS_ESPADACHIM] : undefined)),
       pos: { x: 7 + DESLOCA, y: 5 },
     },
@@ -68,7 +68,7 @@ test('1. Consequências: o espadachim recua e escapa por 2cs', () => {
 test('2. Consequências, espadachim parado: ponta chega no 32, contato 2cs, sério', () => {
   const { registro: reg } = simularDuelo([
     lanceiroAtacando(1 + DESLOCA),
-    { dados: ESPADACHIM, controlador: fixo([]), pos: { x: 7 + DESLOCA, y: 5 } },
+    { ficha: ESPADACHIM, controlador: fixo([]), pos: { x: 7 + DESLOCA, y: 5 } },
   ]);
   temEm(reg, 32, 'contato', 'lanceiro');
   const fer = achar(reg, 34, 'ferimento', 'espadachim');
@@ -81,8 +81,8 @@ test('2. Consequências, espadachim parado: ponta chega no 32, contato 2cs, sér
 const percepcao = (controlador: Controlador, extra: Partial<Lutador> = {}, dados?: number[]) =>
   simularDuelo(
     [
-      { dados: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 3, y: 5 } },
-      { dados: ESPADACHIM, controlador, pos: { x: 8.5, y: 5 }, ...extra },
+      { ficha: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 3, y: 5 } },
+      { ficha: ESPADACHIM, controlador, pos: { x: 8.5, y: 5 }, ...extra },
     ],
     { dados },
   ).registro;

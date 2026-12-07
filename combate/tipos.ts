@@ -24,7 +24,7 @@ export interface Tempos {
 }
 
 // ---------------------------------------------------------------------------
-// Dados (vêm do documento de regras)
+// Dados de arma
 // ---------------------------------------------------------------------------
 
 /** Um quadrado (ou meio) da área do corte, no referencial de quem corta. */
@@ -39,26 +39,6 @@ export interface CaixaCorte {
   travessia: Cs;
 }
 
-export interface DadosGolpe {
-  golpe: Golpe;
-  /** Estocada: alcance mínimo e máximo. */
-  alcance?: [number, number];
-  /** Espaço livre que precisa para armar. */
-  espaco: { lado: number; atras: number };
-  /** Estocada: tempo para a ponta atravessar o corpo. */
-  perfuracao?: Cs;
-  /** Corte: área com os tempos. */
-  area?: CaixaCorte[];
-}
-
-export interface DadosArma {
-  id: string;
-  nome: string;
-  /** Guardado para o módulo de armadura. Não é usado no playtest. */
-  dano: number;
-  golpes: Partial<Record<Golpe, DadosGolpe>>;
-}
-
 export type TipoPasso =
   | 'passoAvanco'
   | 'passoAvanco15'
@@ -68,23 +48,63 @@ export type TipoPasso =
   | 'meioPassoAvanco'
   | 'quebrarAngulo';
 
-export interface DadosPersonagem {
+/** Movimentos com base na tabela de regras (todos usam AGI). */
+export type BaseMovimento = TipoPasso | 'virar90' | 'trocarArma' | 'passoRapido' | 'corrida' | 'salto' | 'jogarNoChao';
+/** Na ficha entram também os passos na diagonal que não são de avanço. */
+export type IdMovimento = BaseMovimento | 'passoRecuoDiagonal' | 'passoLateralDiagonal';
+
+/** Uma coluna por nível de ferimento. */
+export type Colunas<T> = Record<Nivel, T>;
+
+/** Corpo da criatura. */
+export interface Corpo {
+  /** Quadrados ocupados. Por enquanto o duelo só aceita 1 x 1. */
+  quadrados: { largura: number; comprimento: number };
+  /** Quanto a ponta anda para atravessar o corpo, em quadrados. */
+  espessura: number;
+  /** d10 → local. Faixas de "até". */
+  locais: { ate: number; local: Local }[];
+  partes: Local[];
+}
+
+// ---------------------------------------------------------------------------
+// Ficha pronta: o motor só lê, não calcula nada de atributo (combate/ficha.ts monta)
+// ---------------------------------------------------------------------------
+
+export interface FichaGolpe {
+  golpe: Golpe;
+  nome: string;
+  tempos: Colunas<Tempos>;
+  /** Estocada: alcance mínimo e máximo. */
+  alcance?: [number, number];
+  /** Espaço livre que precisa para armar. */
+  espaco: { lado: number; atras: number };
+  /** Estocada: execução por quadrado, sem arredondar. Perfuração = espessura do alvo × isto. */
+  porQuadrado?: number;
+  /** Corte: área com os tempos já na escala da execução. */
+  area?: CaixaCorte[];
+  /** Guardado para o módulo de armadura. Não é usado no playtest. */
+  valor: number;
+}
+
+export interface FichaArma {
   id: string;
   nome: string;
+  umaMao: boolean;
+  golpes: Partial<Record<Golpe, FichaGolpe>>;
+  defesa: Colunas<{ armacao: Cs; retomada: Cs }>;
+}
+
+export interface Ficha {
+  id: string;
+  nome: string;
+  cor: string;
   /** Percepção: o Mínimo. */
   minimo: Cs;
-  /** Virar no lugar 90°. */
-  virar90: Cs;
-  passos: Record<TipoPasso, Tempos>;
-  trocarArma: Tempos;
-  /** Ainda não usados pelo motor (fase 1). */
-  passoRapidoPorQuadrado: Cs;
-  corrida: { armacao: Cs; porQuadrado: Cs };
-  salto: Tempos;
-  jogarNoChao: Tempos;
-  /** Tempos por arma que o personagem usa. */
-  armas: Record<string, { golpes: Partial<Record<Golpe, Tempos>>; defesa: { armacao: Cs; retomada: Cs } }>;
-  armaInicial: string;
+  movimentos: Record<IdMovimento, Colunas<Tempos>>;
+  armas: Record<string, FichaArma>;
+  armaInicial: string | null;
+  corpo: Corpo;
 }
 
 // ---------------------------------------------------------------------------
@@ -122,11 +142,11 @@ export type Acao =
 export type Categoria = 'golpe' | 'deslocamento' | 'virar' | 'defesa' | 'troca' | 'cancelamento';
 
 export type Detalhe =
-  | { categoria: 'golpe'; golpe: Golpe; arma: string; lado?: LadoCorte }
+  | { categoria: 'golpe'; golpe: Golpe; arma: string; nomeArma?: string; lado?: LadoCorte }
   | { categoria: 'deslocamento'; direcao: Vetor; tamanho: number }
   | { categoria: 'virar'; graus: number }
   | { categoria: 'defesa'; golpe?: Golpe; desfazendo: boolean }
-  | { categoria: 'troca'; arma: string }
+  | { categoria: 'troca'; arma: string; nomeArma?: string }
   | { categoria: 'cancelamento'; cancelado: string };
 
 export type Resultado = 'acertou' | 'raspao' | 'defendido' | 'errou';

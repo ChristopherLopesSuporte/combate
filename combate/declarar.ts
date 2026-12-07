@@ -2,7 +2,6 @@
 // Lógica pura, a tela só usa.
 
 import { oitoDirecoes } from './controladores/roteiro.ts';
-import { ARMAS } from './dados/armas.ts';
 import { girar, sub } from './espaco.ts';
 import type { Acao, Categoria, Detalhe, Motivo, Vetor, Visao } from './tipos.ts';
 
@@ -30,7 +29,6 @@ export const direcaoRelativa = (v: Visao, rel: DirecaoRelativa): Vetor => {
 /** Pergunta ao jogador em toda chamada, menos nos lembretes internos do roteiro. */
 export const perguntarAoJogador = (v: Visao) => v.motivos.some((m) => m.tipo !== 'lembrete');
 
-const nomeArma = (id: string) => ARMAS[id]?.nome.toLowerCase() ?? id;
 const fmt = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 const CATEGORIA: Record<Categoria, string> = {
@@ -49,7 +47,7 @@ const RESULTADO: Record<string, string> = { acertou: 'acertou', raspao: 'raspão
 export const textoDetalhe = (d: Detalhe): string => {
   switch (d.categoria) {
     case 'golpe':
-      return `${d.golpe} de ${nomeArma(d.arma)}${d.lado ? `, vindo da ${d.lado}` : ''}`;
+      return `${d.golpe} de ${(d.nomeArma ?? d.arma).toLowerCase()}${d.lado ? `, vindo da ${d.lado}` : ''}`;
     case 'deslocamento':
       return `desloca ${fmt(d.tamanho)} quadrado${d.tamanho === 1 ? '' : 's'}`;
     case 'virar':
@@ -57,7 +55,7 @@ export const textoDetalhe = (d: Detalhe): string => {
     case 'defesa':
       return d.desfazendo ? 'desfaz a defesa' : `defesa contra ${d.golpe}`;
     case 'troca':
-      return `troca para ${nomeArma(d.arma)}`;
+      return `troca para ${(d.nomeArma ?? d.arma).toLowerCase()}`;
     case 'cancelamento':
       return `desfez ${d.cancelado}`;
   }
@@ -88,7 +86,8 @@ export const textoMotivo = (m: Motivo): string => {
 
 const textoDirecao = (d: Vetor) => `(${d.x}; ${d.y})`;
 
-export const textoAcao = (a: Acao): string => {
+/** `nomes`: id da arma → nome, para a troca de arma. */
+export const textoAcao = (a: Acao, nomes: Record<string, string> = {}): string => {
   switch (a.tipo) {
     case 'passos':
       return `${a.passos.length > 1 ? `${a.passos.length} passos` : a.passos[0]?.tamanho === 'meio' ? 'Meio passo' : 'Passo'} ${a.passos
@@ -111,7 +110,7 @@ export const textoAcao = (a: Acao): string => {
     case 'desfazerDefesa':
       return 'Desfazer a defesa';
     case 'trocarArma':
-      return `Trocar para ${nomeArma(a.arma)}`;
+      return `Trocar para ${(nomes[a.arma] ?? a.arma).toLowerCase()}`;
     case 'esperar':
       return `Esperar ${a.cs}cs`;
     case 'pararEspera':

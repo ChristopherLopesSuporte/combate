@@ -1,9 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { PERSONAGENS } from '../../../combate/dados/personagens.ts';
-import { ARMAS } from '../../../combate/dados/armas.ts';
 import { DIRECOES_RELATIVAS, direcaoRelativa, textoAcao, textoMotivo, type DirecaoRelativa } from '../../../combate/declarar.ts';
 import type { Acao, Golpe, LadoCorte } from '../../../combate/tipos.ts';
-import { COR_LUTADOR } from './CenaCombate.tsx';
 import type { Duelo } from './useDuelo.ts';
 
 const botao = 'rounded bg-stone-800 px-2 py-1 hover:bg-stone-700 disabled:opacity-40';
@@ -37,8 +34,11 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
     setFila((pausa?.visao.eu.fila ?? []).filter((a) => !interna(a)));
   }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (jogo.humano === 'nenhum') return null;
-  const ficha = PERSONAGENS[jogo.humano];
+  const lutador = jogo.humano === null ? undefined : resultado?.lutadores.find((l) => l.id === jogo.humano);
+  if (!lutador || !resultado) return null;
+  const ficha = lutador.ficha;
+  const nomeDe = (id: string) => resultado.lutadores.find((l) => l.id === id)?.nome ?? id;
+  const nomesArmas = Object.fromEntries(Object.values(ficha.armas).map((a) => [a.id, a.nome]));
   const fim = resultado?.fim;
 
   const rodape = (
@@ -51,7 +51,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
           Roteiro joga o resto
         </button>
       )}
-      <button type="button" className={botao} onClick={() => duelo.jogar('nenhum')}>
+      <button type="button" className={botao} onClick={() => duelo.jogar(null)}>
         Parar de jogar
       </button>
     </div>
@@ -62,7 +62,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
       <aside className="absolute top-4 right-4 z-10 w-80 rounded-lg bg-stone-900/95 p-4 text-sm text-stone-200">
         <h2 className="font-semibold text-stone-50">Fim do duelo</h2>
         <p className="text-stone-400">
-          {fim?.motivo === 'fora de combate' ? `${fim.foraDeCombate.map((id) => PERSONAGENS[id]?.nome ?? id).join(' e ')} fora no ${fim.t}` : `Parou no ${fim?.t}`}
+          {fim?.motivo === 'fora de combate' ? `${fim.foraDeCombate.map(nomeDe).join(' e ')} fora no ${fim.t}` : `Parou no ${fim?.t}`}
         </p>
         <p className="text-xs text-stone-500">{jogo.decisoes.length} decisões</p>
         {rodape}
@@ -82,7 +82,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
     });
   };
   const ataque = (golpe: Golpe) => add({ tipo: 'ataque', golpe, lado: golpe === 'corte' ? lado : undefined, segurar: segurar || undefined });
-  const golpesDaArma = v.eu.arma ? (Object.keys(ARMAS[v.eu.arma]?.golpes ?? {}) as Golpe[]) : [];
+  const golpesDaArma = v.eu.arma ? (Object.keys(ficha.armas[v.eu.arma]?.golpes ?? {}) as Golpe[]) : [];
   const esperando = v.eu.movimentos.some((m) => m.tipo === 'esperar');
   const confirmar = () => duelo.decidir(esperando ? [{ tipo: 'pararEspera' }, ...fila] : fila);
   const sugestao = (pausa.sugestao ?? []).filter((a) => !interna(a));
@@ -90,7 +90,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
   return (
     <aside className="absolute top-4 right-4 z-10 max-h-[calc(100vh-2rem)] w-80 overflow-y-auto rounded-lg bg-stone-900/95 p-4 text-sm text-stone-200">
       <div className="flex items-baseline justify-between">
-        <h2 className="font-semibold" style={{ color: COR_LUTADOR[jogo.humano] }}>
+        <h2 className="font-semibold" style={{ color: ficha.cor }}>
           {ficha.nome}, sua vez
         </h2>
         <span className="font-mono text-stone-300">{pausa.t} cs</span>
@@ -108,7 +108,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
 
       <Titulo>Você</Titulo>
       <div className="text-xs text-stone-300">
-        Inimigo a {fmt(v.inimigo.distancia)} quadrados{v.eu.arma ? `, você com ${ARMAS[v.eu.arma]?.nome.toLowerCase()}` : ', sem arma'}
+        Inimigo a {fmt(v.inimigo.distancia)} quadrados{v.eu.arma ? `, você com ${ficha.armas[v.eu.arma]?.nome.toLowerCase()}` : ', sem arma'}
         <br />
         Livres: {v.eu.partesLivres.length > 0 ? v.eu.partesLivres.map((p) => (p === 'bracos' ? 'braços' : p)).join(', ') : 'nenhuma'}
       </div>
@@ -127,7 +127,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
 
       <Titulo>O roteiro faria</Titulo>
       <div className="flex items-start justify-between gap-2 text-xs">
-        <span className="text-stone-300">{sugestao.length > 0 ? sugestao.map(textoAcao).join(', ') : 'seguir a fila'}</span>
+        <span className="text-stone-300">{sugestao.length > 0 ? sugestao.map((a) => textoAcao(a, nomesArmas)).join(', ') : 'seguir a fila'}</span>
         <button type="button" className={`${botao} shrink-0`} onClick={() => duelo.decidir('roteiro')}>
           Usar
         </button>
@@ -213,7 +213,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
           .filter((a) => a !== v.eu.arma)
           .map((a) => (
             <button key={a} type="button" className={botao} onClick={() => add({ tipo: 'trocarArma', arma: a })}>
-              {ARMAS[a]?.nome ?? a}
+              {ficha.armas[a]?.nome ?? a}
             </button>
           ))}
         {([90, -90, 180] as const).map((g) => (
@@ -235,7 +235,7 @@ export default function CartaoDecisao({ duelo }: { duelo: Duelo }) {
           {fila.map((a, k) => (
             <li key={k} className="flex justify-between gap-2">
               <span>
-                {k + 1}. {textoAcao(a)}
+                {k + 1}. {textoAcao(a, nomesArmas)}
               </span>
               <button type="button" className="text-stone-500 hover:text-red-300" onClick={() => setFila((f) => f.filter((_, i) => i !== k))}>
                 ×

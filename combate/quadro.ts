@@ -1,7 +1,6 @@
 // O que a tela desenha num instante: posições, direções e áreas dos golpes.
 // Lógica pura sobre o resultado do motor. Modo mestre (tudo) ou jogador (só o que ele percebeu).
 
-import { ARMAS } from './dados/armas.ts';
 import { direitaDe, escala, prod, soma, sub } from './espaco.ts';
 import type { MovimentoResumo, PercepcaoResumo, ResultadoDuelo } from './motor.ts';
 import type { CaixaCorte, Cs, Local, Nivel, Vetor } from './tipos.ts';
@@ -103,8 +102,8 @@ const cantosDaCaixa = (c: CaixaCorte, origem: Vetor, dir: Vetor, sinal: number):
 };
 
 const areaDoGolpe = (res: ResultadoDuelo, m: MovimentoResumo, t: Cs, fase: FaseVista): AreaGolpe | null => {
-  const dg = m.arma && m.golpe ? ARMAS[m.arma]?.golpes[m.golpe] : undefined;
   const dono = res.lutadores.find((l) => l.id === m.quem);
+  const dg = m.arma && m.golpe ? dono?.ficha.armas[m.arma]?.golpes[m.golpe] : undefined;
   if (!dg || !dono) return null;
   const executando = fase === 'execucao' && m.linha;
   const origem = executando ? m.linha!.origem : posNoTrajeto(dono.trajeto, t);

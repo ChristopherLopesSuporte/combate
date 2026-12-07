@@ -3,12 +3,16 @@
 import type { ConfigParcial } from './config.ts';
 import { criarRoteiro, type Roteiro } from './controladores/roteiro.ts';
 import { ROTEIROS } from './controladores/padrao.ts';
+import { ARMAS_PADRAO } from './dados/armas.ts';
 import { ESPADACHIM, LANCEIRO } from './dados/personagens.ts';
+import * as PLAYTEST from './dados/playtest.ts';
+import { montarFicha } from './ficha.ts';
 import { simularDuelo, type ResultadoDuelo } from './motor.ts';
-import type { DadosPersonagem, Vetor } from './tipos.ts';
+import { REGRAS_PADRAO } from './regras.ts';
+import type { Ficha, Vetor } from './tipos.ts';
 
 export interface LadoDoLote {
-  dados: DadosPersonagem;
+  ficha: Ficha;
   roteiro: Roteiro;
   pos: Vetor;
 }
@@ -19,18 +23,26 @@ export interface OpcoesLote {
   semente?: number;
   lados?: [LadoDoLote, LadoDoLote];
   config?: ConfigParcial;
+  /** Chamado depois de cada duelo (feitos, total). */
+  aoAvancar?: (feitos: number, n: number) => void;
 }
+
+type Graus = { leve: number; serio: number; grave: number };
 
 export interface ResumoLado {
   id: string;
   nome: string;
   vitorias: number;
   ataques: number;
-  resultados: { acertou: number; raspao: number; defendido: number; errou: number };
-  recusados: number;
-  /** Ferimentos que ele levou. */
-  ferimentos: { leve: number; serio: number; grave: number };
+  /** Ataques que ele executou, pelo resultado. Ferimento e raspão separados. */
+  resultados: { ferimento: number; raspao: number; defendido: number; errou: number };
+  /** Ferimentos que ele causou, por gravidade. */
+  causou: Graus;
+  /** O que ele levou. */
+  levou: Graus & { raspao: number };
   locais: { tronco: number; braco: number; perna: number; cabeca: number };
+  /** Recusas do motor, por motivo. */
+  recusas: Record<string, number>;
 }
 
 export interface ResumoLote {
@@ -43,32 +55,43 @@ export interface ResumoLote {
   duelos: { semente: number; vencedor: string | null; motivo: string; t: number }[];
 }
 
+/** Personagens padrão, fichas montadas com as regras padrão. */
 export const LADOS_PADRAO = (): [LadoDoLote, LadoDoLote] => [
-  { dados: LANCEIRO, roteiro: ROTEIROS.lanceiro, pos: { x: 7, y: 5 } },
-  { dados: ESPADACHIM, roteiro: ROTEIROS.espadachim, pos: { x: 13, y: 5 } },
+  { ficha: montarFicha(LANCEIRO, ARMAS_PADRAO, REGRAS_PADRAO), roteiro: LANCEIRO.roteiro, pos: { x: 7, y: 5 } },
+  { ficha: montarFicha(ESPADACHIM, ARMAS_PADRAO, REGRAS_PADRAO), roteiro: ESPADACHIM.roteiro, pos: { x: 13, y: 5 } },
+];
+
+/** Fichas antigas do playtest (para comparar). */
+export const LADOS_PLAYTEST = (): [LadoDoLote, LadoDoLote] => [
+  { ficha: PLAYTEST.LANCEIRO, roteiro: ROTEIROS.lanceiro, pos: { x: 7, y: 5 } },
+  { ficha: PLAYTEST.ESPADACHIM, roteiro: ROTEIROS.espadachim, pos: { x: 13, y: 5 } },
 ];
 
 export const duelarRoteiros = (lados: [LadoDoLote, LadoDoLote], semente: number, config?: ConfigParcial): ResultadoDuelo => {
   const [a, b] = lados;
   return simularDuelo(
     [
-      { dados: a.dados, pos: a.pos, controlador: criarRoteiro(a.roteiro, { eu: a.dados, inimigo: b.dados, config }) },
-      { dados: b.dados, pos: b.pos, controlador: criarRoteiro(b.roteiro, { eu: b.dados, inimigo: a.dados, config }) },
+      { ficha: a.ficha, pos: a.pos, controlador: criarRoteiro(a.roteiro, { eu: a.ficha, inimigo: b.ficha, config }) },
+      { ficha: b.ficha, pos: b.pos, controlador: criarRoteiro(b.roteiro, { eu: b.ficha, inimigo: a.ficha, config }) },
     ],
     { semente, config },
   );
 };
 
-export const rodarLote = ({ n, semente = 1, lados = LADOS_PADRAO(), config }: OpcoesLote): ResumoLote => {
-  const resumoLado = (d: DadosPersonagem): ResumoLado => ({
+/** Motivo de recusa sem a posição, para juntar os iguais. */
+const motivoSemPosicao = (m: string) => m.replace(/ em \([^)]*\)/g, '');
+
+export const rodarLote = ({ n, semente = 1, lados = LADOS_PADRAO(), config, aoAvancar }: OpcoesLote): ResumoLote => {
+  const resumoLado = (d: Ficha): ResumoLado => ({
     id: d.id,
     nome: d.nome,
     vitorias: 0,
     ataques: 0,
-    resultados: { acertou: 0, raspao: 0, defendido: 0, errou: 0 },
-    recusados: 0,
-    ferimentos: { leve: 0, serio: 0, grave: 0 },
+    resultados: { ferimento: 0, raspao: 0, defendido: 0, errou: 0 },
+    causou: { leve: 0, serio: 0, grave: 0 },
+    levou: { raspao: 0, leve: 0, serio: 0, grave: 0 },
     locais: { tronco: 0, braco: 0, perna: 0, cabeca: 0 },
+    recusas: {},
   });
   const r: ResumoLote = {
     n,
@@ -76,7 +99,7 @@ export const rodarLote = ({ n, semente = 1, lados = LADOS_PADRAO(), config }: Op
     ambosFora: 0,
     semVencedor: { limite: 0, parado: 0 },
     duracao: { media: 0, mediana: 0, menor: 0, maior: 0 },
-    lados: [resumoLado(lados[0].dados), resumoLado(lados[1].dados)],
+    lados: [resumoLado(lados[0].ficha), resumoLado(lados[1].ficha)],
     duelos: [],
   };
   const ladoDe = (id: string | undefined) => r.lados.find((l) => l.id === id);
@@ -91,13 +114,19 @@ export const rodarLote = ({ n, semente = 1, lados = LADOS_PADRAO(), config }: Op
       const outro = r.lados.find((l) => l.id !== e.quem);
       if (!quem || !outro) continue;
       if (e.evento === 'execucao' && e.dados?.tipo === 'ataque') quem.ataques++;
-      else if (e.evento === 'recusado') quem.recusados++;
-      else if (e.evento === 'errou') quem.resultados.errou++;
+      else if (e.evento === 'recusado') {
+        const m = motivoSemPosicao(String(e.dados?.motivo ?? e.texto));
+        quem.recusas[m] = (quem.recusas[m] ?? 0) + 1;
+      } else if (e.evento === 'errou') quem.resultados.errou++;
       else if (e.evento === 'defendido') outro.resultados.defendido++;
-      else if (e.evento === 'raspao') outro.resultados.raspao++;
-      else if (e.evento === 'ferimento') {
-        outro.resultados.acertou++;
-        quem.ferimentos[e.dados?.gravidade as keyof ResumoLado['ferimentos']]++;
+      else if (e.evento === 'raspao') {
+        outro.resultados.raspao++;
+        quem.levou.raspao++;
+      } else if (e.evento === 'ferimento') {
+        const g = e.dados?.gravidade as keyof Graus;
+        outro.resultados.ferimento++;
+        outro.causou[g]++;
+        quem.levou[g]++;
         quem.locais[e.dados?.local as keyof ResumoLado['locais']]++;
       }
     }
@@ -112,6 +141,7 @@ export const rodarLote = ({ n, semente = 1, lados = LADOS_PADRAO(), config }: Op
       tempos.push(fim.t);
     } else r.semVencedor[fim.motivo]++;
     r.duelos.push({ semente: s, vencedor, motivo: fim.motivo, t: fim.t });
+    aoAvancar?.(k + 1, n);
   }
   if (tempos.length > 0) {
     const o = [...tempos].sort((a, b) => a - b);
@@ -139,12 +169,17 @@ export const resumoEmTexto = (r: ResumoLote): string => {
   ];
   for (const l of r.lados) {
     const res = l.resultados;
+    const recusas = Object.entries(l.recusas).sort((a, b) => b[1] - a[1]);
     linhas.push(
       `${l.nome}`,
-      `  ataques executados: ${l.ataques} (acertou ${res.acertou}, raspão ${res.raspao}, defendido ${res.defendido}, errou ${res.errou}); recusados ${l.recusados}`,
-      `  ferimentos que levou: leve ${l.ferimentos.leve}, sério ${l.ferimentos.serio}, grave ${l.ferimentos.grave}`,
-      `  onde: tronco ${l.locais.tronco}, braço ${l.locais.braco}, perna ${l.locais.perna}, cabeça ${l.locais.cabeca}`,
+      `  ataques executados: ${l.ataques}`,
+      `    ferimento ${res.ferimento} (leve ${l.causou.leve}, sério ${l.causou.serio}, grave ${l.causou.grave}), raspão ${res.raspao}, defendido ${res.defendido}, errou ${res.errou}`,
+      `  levou: leve ${l.levou.leve}, sério ${l.levou.serio}, grave ${l.levou.grave}, raspão ${l.levou.raspao}`,
+      `  onde levou: tronco ${l.locais.tronco}, braço ${l.locais.braco}, perna ${l.locais.perna}, cabeça ${l.locais.cabeca}`,
+      `  recusas: ${recusas.reduce((s, [, q]) => s + q, 0)}`,
+      ...recusas.map(([m, q]) => `    ${q} × ${m}`),
+      '',
     );
   }
-  return linhas.join('\n');
+  return linhas.join('\n').trimEnd();
 };

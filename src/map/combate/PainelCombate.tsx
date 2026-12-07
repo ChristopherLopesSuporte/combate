@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import type { Vetor } from '../../../combate/tipos.ts';
 import { NOME_FASE } from '../../../combate/quadro.ts';
-import { COR_LUTADOR } from './CenaCombate.tsx';
-import type { Duelo, Modo } from './useDuelo.ts';
+import type { Duelo } from './useDuelo.ts';
 
-const NOMES: Record<string, string> = { lanceiro: 'Lanceiro', espadachim: 'Espadachim' };
 const botao = 'rounded bg-stone-800 px-2 py-1 hover:bg-stone-700 disabled:opacity-40';
 
 function Posicao({ valor, onChange }: { valor: Vetor; onChange: (v: Vetor) => void }) {
@@ -40,18 +38,56 @@ export default function PainelCombate({ duelo }: { duelo: Duelo }) {
       <div className="space-y-1">
         <div className="flex items-center justify-between">
           <span className="text-stone-400">Duelo</span>
+          <a href="/fichas" className="text-xs text-stone-400 underline">
+            Fichas
+          </a>
           <button type="button" className="text-xs text-stone-400 underline" onClick={() => setAberto((v) => !v)}>
             {aberto ? 'Fechar' : 'Montar'}
           </button>
         </div>
         {aberto && (
           <div className="space-y-1 rounded bg-stone-950/60 p-2 text-xs">
-            {(['lanceiro', 'espadachim'] as const).map((id) => (
-              <label key={id} className="flex items-center justify-between">
-                <span style={{ color: COR_LUTADOR[id] }}>{NOMES[id]}</span>
-                <Posicao valor={montagem[id]} onChange={(v) => setMontagem({ ...montagem, [id]: v })} />
-              </label>
-            ))}
+            {(['a', 'b'] as const).map((lado) => {
+              const p = duelo.biblioteca.personagens.find((x) => x.id === montagem[lado].personagem);
+              return (
+                <div key={lado} className="space-y-0.5">
+                  <div className="flex items-center gap-1">
+                    <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p?.cor ?? '#a8a29e' }} />
+                    <select
+                      aria-label={lado === 'a' ? 'Lado 1' : 'Lado 2'}
+                      value={p ? p.id : ''}
+                      onChange={(e) => setMontagem({ ...montagem, [lado]: { ...montagem[lado], personagem: e.target.value } })}
+                      className="min-w-0 flex-1 rounded bg-stone-800 px-1 py-0.5"
+                    >
+                      {!p && <option value="">Escolha</option>}
+                      {duelo.biblioteca.personagens.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.nome}
+                        </option>
+                      ))}
+                    </select>
+                    <Posicao valor={montagem[lado].pos} onChange={(v) => setMontagem({ ...montagem, [lado]: { ...montagem[lado], pos: v } })} />
+                  </div>
+                </div>
+              );
+            })}
+            <label className="flex items-center justify-between">
+              <span>Arena</span>
+              <span className="flex items-center gap-1">
+                {(['largura', 'altura'] as const).map((k) => (
+                  <input
+                    key={k}
+                    type="number"
+                    min={2}
+                    step={1}
+                    title={k}
+                    value={montagem.arena[k]}
+                    onChange={(e) => setMontagem({ ...montagem, arena: { ...montagem.arena, [k]: Number(e.target.value) } })}
+                    className="w-14 rounded bg-stone-800 px-1 py-0.5 text-right"
+                  />
+                ))}
+              </span>
+            </label>
             <label className="flex items-center justify-between">
               <span>Semente</span>
               <input
@@ -92,7 +128,7 @@ export default function PainelCombate({ duelo }: { duelo: Duelo }) {
         {fim && (
           <p className="text-xs text-stone-400">
             {fim.motivo === 'fora de combate'
-              ? `${fim.foraDeCombate.map((id) => NOMES[id] ?? id).join(' e ')} fora no ${fim.t}`
+              ? `${fim.foraDeCombate.map((id) => duelo.nomes[id] ?? id).join(' e ')} fora no ${fim.t}`
               : fim.motivo === 'limite'
                 ? `Sem vencedor até o ${fim.t}`
                 : `Parou no ${fim.t}`}
@@ -103,22 +139,28 @@ export default function PainelCombate({ duelo }: { duelo: Duelo }) {
       <label className="block">
         <span className="text-stone-400">Jogar como</span>
         <select
-          value={duelo.jogo.humano}
-          onChange={(e) => duelo.jogar(e.target.value as typeof duelo.jogo.humano)}
+          value={duelo.jogo.humano ?? ''}
+          onChange={(e) => duelo.jogar(e.target.value || null)}
           className="mt-1 w-full rounded bg-stone-800 px-2 py-1"
         >
-          <option value="nenhum">Ninguém (roteiro x roteiro)</option>
-          <option value="lanceiro">Lanceiro</option>
-          <option value="espadachim">Espadachim</option>
+          <option value="">Ninguém (roteiro x roteiro)</option>
+          {duelo.lados.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.nome}
+            </option>
+          ))}
         </select>
       </label>
 
       <label className="block">
         <span className="text-stone-400">Ver como</span>
-        <select value={duelo.modo} onChange={(e) => duelo.setModo(e.target.value as Modo)} className="mt-1 w-full rounded bg-stone-800 px-2 py-1">
-          <option value="mestre">Mestre (tudo)</option>
-          <option value="lanceiro">Lanceiro</option>
-          <option value="espadachim">Espadachim</option>
+        <select value={duelo.modo ?? ''} onChange={(e) => duelo.setModo(e.target.value || null)} className="mt-1 w-full rounded bg-stone-800 px-2 py-1">
+          <option value="">Mestre (tudo)</option>
+          {duelo.lados.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.nome}
+            </option>
+          ))}
         </select>
       </label>
 
@@ -174,7 +216,7 @@ export default function PainelCombate({ duelo }: { duelo: Duelo }) {
         <ul className="space-y-0.5 text-xs">
           {quadro.movimentos.map((m) => (
             <li key={m.id} className="flex justify-between gap-2">
-              <span style={{ color: COR_LUTADOR[m.quem] }}>{m.rotulo}</span>
+              <span style={{ color: duelo.cores[m.quem] }}>{m.rotulo}</span>
               <span className="whitespace-nowrap text-stone-400">
                 {NOME_FASE[m.fase]}
                 {Number.isFinite(m.fimFase) ? ` até ${m.fimFase}` : ''}
@@ -201,9 +243,15 @@ export default function PainelCombate({ duelo }: { duelo: Duelo }) {
         <button type="button" className={`${botao} flex-1`} onClick={duelo.exportar} disabled={!resultado}>
           Exportar texto
         </button>
-        <button type="button" className={`${botao} flex-1`} onClick={() => duelo.rodarEmLote(100)}>
-          Lote de 100
-        </button>
+        {duelo.lote && !duelo.lote.texto && !duelo.lote.erro ? (
+          <button type="button" className={`${botao} flex-1`} onClick={duelo.cancelarLote}>
+            Cancelar lote
+          </button>
+        ) : (
+          <button type="button" className={`${botao} flex-1`} onClick={() => duelo.rodarEmLote(100)}>
+            Lote de 100
+          </button>
+        )}
       </div>
     </div>
   );

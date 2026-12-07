@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESPADACHIM, LANCEIRO } from '../../combate/dados/personagens.ts';
+import { ESPADACHIM, LANCEIRO } from '../../combate/dados/playtest.ts';
 import { simularDuelo, type Lutador, type OpcoesDuelo } from '../../combate/motor.ts';
 import { registroEmTexto, type Evento, type Registro } from '../../combate/registro.ts';
 import type { Acao, Controlador, Visao } from '../../combate/tipos.ts';
@@ -25,8 +25,8 @@ const QUEBRA: Acao = { tipo: 'passos', passos: [{ direcao: { x: 0, y: 1 }, taman
 test('quebrar o ângulo: sem realinhar, a estocada segue na linha antiga e erra', () => {
   // Espadachim a 4 quebra o ângulo no 0 (6/7/10): fica a 0,5 da linha no 13. A lança executa no 24.
   const reg = duelo(
-    { dados: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 3, y: 5 } },
-    { dados: ESPADACHIM, controlador: fixo([QUEBRA]), pos: { x: 7, y: 5 } },
+    { ficha: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 3, y: 5 } },
+    { ficha: ESPADACHIM, controlador: fixo([QUEBRA]), pos: { x: 7, y: 5 } },
   );
   temEm(reg, 24, 'execucao', 'lanceiro');
   temEm(reg, 34, 'errou', 'lanceiro');
@@ -48,8 +48,8 @@ test('quebrar o ângulo: segurando a armação, realinha ao ver o alvo (+3cs a d
   };
   // Dados: 5 para o espadachim, 1 para o lanceiro → vê no 16 × 16 ÷ 10 = 25,6 → 26.
   const reg = duelo(
-    { dados: LANCEIRO, controlador: lanceiro, pos: { x: 3, y: 5 } },
-    { dados: ESPADACHIM, controlador: fixo([QUEBRA]), pos: { x: 7, y: 5 } },
+    { ficha: LANCEIRO, controlador: lanceiro, pos: { x: 3, y: 5 } },
+    { ficha: ESPADACHIM, controlador: fixo([QUEBRA]), pos: { x: 7, y: 5 } },
     { dados: [5, 1] },
   );
   temEm(reg, 26, 've', 'lanceiro');
@@ -66,8 +66,8 @@ test('quebrar o ângulo: segurando a armação, realinha ao ver o alvo (+3cs a d
 test('corte da espada longa: alvo parado à distância 2, no meio, lâmina chega no 12 da execução', () => {
   // Armação 44, execução 44 a 68. Quadrado do meio na linha 2,0: 12cs, travessia 6.
   const reg = duelo(
-    { dados: LANCEIRO, controlador: parado, pos: { x: 6, y: 5 } },
-    { dados: ESPADACHIM, controlador: fixo([{ tipo: 'ataque', golpe: 'corte' }]), pos: { x: 8, y: 5 } },
+    { ficha: LANCEIRO, controlador: parado, pos: { x: 6, y: 5 } },
+    { ficha: ESPADACHIM, controlador: fixo([{ tipo: 'ataque', golpe: 'corte' }]), pos: { x: 8, y: 5 } },
   );
   temEm(reg, 56, 'contato', 'espadachim');
   const f = temEm(reg, 62, 'ferimento', 'lanceiro');
@@ -80,8 +80,8 @@ test('finta: cancelar custa o tempo já armado e o outro percebe o cancelamento'
     v.motivos.some((m) => m.tipo === 'acordou') ? [{ tipo: 'cancelar', movimento: v.eu.movimentos.find((m) => m.tipo === 'ataque')!.id }] : undefined,
   );
   const reg = duelo(
-    { dados: LANCEIRO, controlador: lanceiro, pos: { x: 3, y: 5 } },
-    { dados: ESPADACHIM, controlador: parado, pos: { x: 8.5, y: 5 } },
+    { ficha: LANCEIRO, controlador: lanceiro, pos: { x: 3, y: 5 } },
+    { ficha: ESPADACHIM, controlador: parado, pos: { x: 8.5, y: 5 } },
   );
   temEm(reg, 10, 'cancelou', 'lanceiro');
   temEm(reg, 20, 'livre', 'lanceiro');
@@ -98,8 +98,8 @@ test('defesa na linha errada: correção = ver o alvo + Mínimo + armação (27 
     return undefined;
   });
   const reg = duelo(
-    { dados: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 3, y: 5 } },
-    { dados: ESPADACHIM, controlador: espadachim, pos: { x: 8.5, y: 5 } },
+    { ficha: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 3, y: 5 } },
+    { ficha: ESPADACHIM, controlador: espadachim, pos: { x: 8.5, y: 5 } },
     { dados: [4] },
   );
   temEm(reg, 26, 'defesaPronta', 'espadachim');
@@ -109,8 +109,8 @@ test('defesa na linha errada: correção = ver o alvo + Mínimo + armação (27 
 
 test('parede: sem 2 quadrados livres atrás, a lança não arma', () => {
   const reg = duelo(
-    { dados: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 1.5, y: 5 } },
-    { dados: ESPADACHIM, controlador: parado, pos: { x: 6, y: 5 } },
+    { ficha: LANCEIRO, controlador: fixo([ESTOCADA]), pos: { x: 1.5, y: 5 } },
+    { ficha: ESPADACHIM, controlador: parado, pos: { x: 6, y: 5 } },
   );
   const r = temEm(reg, 0, 'recusado', 'lanceiro');
   assert.match(r.texto, /sem espaço/);
@@ -123,8 +123,8 @@ test('atingido enquanto sai pela lateral: braço, sem rolar o d10', () => {
     v.motivos.some((m) => m.tipo === 've') ? [{ tipo: 'passos', passos: [{ direcao: { x: 0, y: 1 }, tamanho: 'inteiro' }] }] : undefined,
   );
   const reg = duelo(
-    { dados: LANCEIRO, controlador: fixo([{ tipo: 'passos', passos: [{ direcao: { x: 1, y: 0 }, tamanho: 'inteiro' }] }, ESTOCADA]), pos: { x: 5, y: 5 } },
-    { dados: ESPADACHIM, controlador: espadachim, pos: { x: 11, y: 5 } },
+    { ficha: LANCEIRO, controlador: fixo([{ tipo: 'passos', passos: [{ direcao: { x: 1, y: 0 }, tamanho: 'inteiro' }] }, ESTOCADA]), pos: { x: 5, y: 5 } },
+    { ficha: ESPADACHIM, controlador: espadachim, pos: { x: 11, y: 5 } },
     { dados: [1] },
   );
   temEm(reg, 32, 'contato', 'lanceiro');

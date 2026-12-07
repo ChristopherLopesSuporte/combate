@@ -1,4 +1,3 @@
-import { ARMAS } from './dados/armas.ts';
 import { comConfig, type ConfigParcial } from './config.ts';
 import {
   anguloEntre,
@@ -8,6 +7,7 @@ import {
   direitaDe,
   distancia,
   espacoAteParede,
+  paredesDe,
   escala,
   girar,
   norma,
@@ -15,14 +15,13 @@ import {
   soma,
   sub,
   tempoRealinhar,
-  temposDoPasso,
+  virar90,
   unitario,
 } from './espaco.ts';
-import { nivelDoLocal, nivelDoMovimento, temposComNivel } from './ficha.ts';
 import { caixaDoCorte, primeiroInstante, retaEntre, type Reta, type Rel } from './geometria.ts';
 import { tempoPercebe, tempoVe } from './percepcao.ts';
 import { anotar, novoRegistro, type Evento, type Registro } from './registro.ts';
-import { ehVital, gravidade, localDoDado } from './resolucao.ts';
+import { ehVital, gravidade, localDoDado, nivelDoLocal, nivelDoMovimento } from './resolucao.ts';
 import { criarDado, type Dado } from './rng.ts';
 import { arred } from './tempo.ts';
 import type {
@@ -31,8 +30,9 @@ import type {
   Categoria,
   Controlador,
   Cs,
-  DadosPersonagem,
   Detalhe,
+  Ficha,
+  FichaArma,
   Golpe,
   LadoCorte,
   Local,
@@ -52,7 +52,8 @@ import type {
 // =============================================================================
 
 export interface Lutador {
-  dados: DadosPersonagem;
+  /** Ficha pronta (combate/ficha.ts). O motor só lê. */
+  ficha: Ficha;
   controlador: Controlador;
   pos: Vetor;
   /** Padrão: virado para o inimigo. */
@@ -126,7 +127,7 @@ interface Percepcao {
 
 interface Estado {
   i: number;
-  dados: DadosPersonagem;
+  ficha: Ficha;
   controlador: Controlador;
   traj: { t: Cs; p: Vetor }[];
   direcao: Vetor;
@@ -209,6 +210,7 @@ export interface ResultadoDuelo {
   lutadores: {
     id: string;
     nome: string;
+    ficha: Ficha;
     pos: Vetor;
     arma: string | null;
     ferimentos: { local: Local; nivel: Nivel; t: Cs }[];
@@ -225,6 +227,8 @@ const NOME_PASSO: Record<string, string> = {
   passoAvanco: 'passo de avanço',
   passoAvanco15: 'passo de avanço na diagonal',
   passoRecuo: 'passo de recuo',
+  passoRecuoDiagonal: 'passo de recuo na diagonal',
+  passoLateralDiagonal: 'passo lateral na diagonal',
   meioPassoRecuo: 'meio passo de recuo',
   passoLateral: 'passo lateral',
   meioPassoAvanco: 'meio passo de avanço',
@@ -236,27 +240,36 @@ const fmtPos = (p: Vetor) => `(${fmt(p.x)}; ${fmt(p.y)})`;
 export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo = {}): ResultadoDuelo {
   const config = comConfig(opcoes.config);
   const dado: Dado = criarDado(opcoes.semente ?? 1, opcoes.dados ?? []);
-  const reg = novoRegistro(lutadores.map((l) => l.dados.id));
+  const reg = novoRegistro(lutadores.map((l) => l.ficha.id));
   const movs: Movimento[] = [];
   const percepcoes: Percepcao[] = [];
   let proxId = 1;
   let fim: FimDuelo | null = null;
 
+  // Por enquanto o duelo só aceita criatura de 1 x 1 e começando dentro da arena.
+  for (const l of lutadores) {
+    const q = l.ficha.corpo.quadrados;
+    if (q.largura !== 1 || q.comprimento !== 1) throw new Error(`${l.ficha.nome}: corpo de ${q.largura} x ${q.comprimento} ainda não suportado no duelo`);
+    if (!dentroDaArena(l.pos, paredesDe(config, l.ficha)))
+      throw new Error(`${l.ficha.nome} começa fora da arena de ${config.arena.largura} x ${config.arena.altura} em ${fmtPos(l.pos)}`);
+  }
+  if (lutadores[0].ficha.id === lutadores[1].ficha.id) throw new Error('os dois lados têm o mesmo id de ficha');
+
   const est: Estado[] = lutadores.map((l, i) => {
     const outro = lutadores[1 - i];
     return {
       i,
-      dados: l.dados,
+      ficha: l.ficha,
       controlador: l.controlador,
       traj: [{ t: 0, p: { ...l.pos } }],
       direcao: unitario(l.direcao ?? sub(outro.pos, l.pos)),
-      arma: l.arma ?? l.dados.armaInicial,
+      arma: l.arma ?? l.ficha.armaInicial,
       ferimentos: [],
       fila: [],
       fora: false,
       livreAntes: !l.defesaArmada,
       motivos: [{ tipo: 'inicio' }],
-      armaInimigoConhecida: outro.arma ?? outro.dados.armaInicial,
+      armaInimigoConhecida: outro.arma ?? outro.ficha.armaInicial,
       lembretes: [],
       direcoes: [],
     };
@@ -266,8 +279,10 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     est[i].direcao = d;
     est[i].direcoes.push({ t, d });
   };
-  const nome = (i: number) => est[i].dados.nome;
-  const idDe = (i: number) => est[i].dados.id;
+  const nome = (i: number) => est[i].ficha.nome;
+  const idDe = (i: number) => est[i].ficha.id;
+  const armaDe = (i: number, id: string | null | undefined): FichaArma | undefined => (id ? est[i].ficha.armas[id] : undefined);
+  const nomeArma = (i: number, id: string) => armaDe(i, id)?.nome ?? id;
 
   // ---------------------------------------------------------------------------
   // Posição
@@ -339,8 +354,8 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
         id: proxId++,
         observador: obs,
         inicio: t,
-        tPercebe: t + tempoPercebe(est[obs].dados),
-        tVe: t + tempoVe(est[obs].dados, d10, config),
+        tPercebe: t + tempoPercebe(est[obs].ficha),
+        tVe: t + tempoVe(est[obs].ficha, d10, config),
         d10,
         itens: [],
         percebido: false,
@@ -365,7 +380,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
   const descreverDetalhe = (d: Detalhe) => {
     switch (d.categoria) {
       case 'golpe':
-        return `${d.golpe} de ${ARMAS[d.arma]?.nome.toLowerCase() ?? d.arma}${d.lado ? `, vindo da ${d.lado}` : ''}`;
+        return `${d.golpe} de ${(d.nomeArma ?? d.arma).toLowerCase()}${d.lado ? `, vindo da ${d.lado}` : ''}`;
       case 'deslocamento':
         return `desloca ${fmt(d.tamanho)} para ${fmtPos(d.direcao)}`;
       case 'virar':
@@ -373,7 +388,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
       case 'defesa':
         return d.desfazendo ? 'desfaz a defesa' : `defesa contra ${d.golpe}`;
       case 'troca':
-        return `troca para ${ARMAS[d.arma]?.nome.toLowerCase() ?? d.arma}`;
+        return `troca para ${(d.nomeArma ?? d.arma).toLowerCase()}`;
       case 'cancelamento':
         return `desfez ${d.cancelado}`;
     }
@@ -389,9 +404,9 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
         const golpe = p.itens.find((d) => d.categoria === 'golpe');
         const lado = config.escolhas.ladoCorte === 'leve' && golpe?.categoria === 'golpe' ? golpe.lado : undefined;
         obs.motivos.push({ tipo: 'percebe', percepcao: p.id, categorias, lado });
-        anota(t, 'percebe', `${obs.dados.nome} percebe: ${categorias.map(descreverCategoria).join(', ')}`, {
-          quem: obs.dados.id,
-          visivelPara: [obs.dados.id],
+        anota(t, 'percebe', `${obs.ficha.nome} percebe: ${categorias.map(descreverCategoria).join(', ')}`, {
+          quem: obs.ficha.id,
+          visivelPara: [obs.ficha.id],
           dados: { percepcao: p.id, inicio: p.inicio },
         });
       }
@@ -399,9 +414,9 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
         p.visto = true;
         obs.motivos.push({ tipo: 've', percepcao: p.id, detalhes: p.itens });
         for (const d of p.itens) if (d.categoria === 'troca') obs.armaInimigoConhecida = d.arma;
-        anota(t, 've', `${obs.dados.nome} vê o alvo (d10 = ${p.d10}): ${p.itens.map(descreverDetalhe).join(', ')}`, {
-          quem: obs.dados.id,
-          visivelPara: [obs.dados.id],
+        anota(t, 've', `${obs.ficha.nome} vê o alvo (d10 = ${p.d10}): ${p.itens.map(descreverDetalhe).join(', ')}`, {
+          quem: obs.ficha.id,
+          visivelPara: [obs.ficha.id],
           dados: { percepcao: p.id, d10: p.d10 },
         });
       }
@@ -412,7 +427,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
   // Começar movimentos
   // ---------------------------------------------------------------------------
   const recusar = (i: number, t: Cs, motivo: string) =>
-    anota(t, 'recusado', `${nome(i)} não pode: ${motivo}`, { quem: idDe(i), visivelPara: [idDe(i)] });
+    anota(t, 'recusado', `${nome(i)} não pode: ${motivo}`, { quem: idDe(i), visivelPara: [idDe(i)], dados: { motivo } });
 
   const agendar = (m: Omit<Movimento, 'id' | 'fimArmacao' | 'fimExecucao' | 'fimRetomada'>): Movimento => {
     const fimArmacao = m.inicio + m.tempos.armacao;
@@ -452,9 +467,9 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     let quebra = false;
     for (const pedido of a.passos) {
       const c = classificarPasso(pedido, e.direcao);
-      const tempos = temposComNivel(temposDoPasso(e.dados.passos[c.tipo], c.escalaDiagonal), nivel, config);
+      const tempos = e.ficha.movimentos[c.tipo][nivel];
       p = soma(p, c.deslocamento);
-      if (!dentroDaArena(p, config)) return recusar(i, t, `o passo sai da arena em ${fmtPos(p)}`);
+      if (!dentroDaArena(p, paredesDe(config, e.ficha))) return recusar(i, t, `o passo sai da arena em ${fmtPos(p)}`);
       trechos.push({ desloc: c.deslocamento, dur: tempos.execucao });
       primeiro ??= tempos;
       ultimo = tempos;
@@ -483,10 +498,9 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
   const iniciarAtaque = (i: number, t: Cs, a: Extract<Acao, { tipo: 'ataque' }>) => {
     const e = est[i];
     if (!e.arma) return recusar(i, t, 'está sem arma na mão');
-    const arma = ARMAS[e.arma];
+    const arma = armaDe(i, e.arma);
     const dg = arma?.golpes[a.golpe];
-    const base = e.dados.armas[e.arma]?.golpes[a.golpe];
-    if (!dg || !base) return recusar(i, t, `${arma?.nome ?? e.arma} não faz ${a.golpe}`);
+    if (!arma || !dg) return recusar(i, t, `${arma?.nome ?? e.arma} não faz ${a.golpe}`);
     const pos = posEm(i, t);
     const alvo = posConhecida(i, t);
     const mira = unitario(sub(alvo, pos));
@@ -494,13 +508,14 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
       return recusar(i, t, `alvo mais perto que o alcance mínimo da ${arma.nome.toLowerCase()}`);
     }
     // [SUPOSIÇÃO do prompt] Só arma se tiver o espaço que a arma pede.
-    const atras = espacoAteParede(pos, escala(mira, -1), config);
-    const lados = Math.min(espacoAteParede(pos, direitaDe(mira), config), espacoAteParede(pos, escala(direitaDe(mira), -1), config));
+    const w = paredesDe(config, e.ficha);
+    const atras = espacoAteParede(pos, escala(mira, -1), w);
+    const lados = Math.min(espacoAteParede(pos, direitaDe(mira), w), espacoAteParede(pos, escala(direitaDe(mira), -1), w));
     if (atras < dg.espaco.atras - 1e-9 || (dg.espaco.lado > 0 && lados < dg.espaco.lado - 1e-9)) {
       return recusar(i, t, `sem espaço para ${a.golpe} de ${arma.nome.toLowerCase()}`);
     }
     const partes: Parte[] = ['bracos'];
-    const tempos = temposComNivel(base, nivelPara(i, partes), config);
+    const tempos = dg.tempos[nivelPara(i, partes)];
     const lado: LadoCorte | undefined = a.golpe === 'corte' ? (config.escolhas.ladoCorte === 'leve' ? 'direita' : a.lado ?? 'direita') : undefined;
     apontar(i, t, mira);
     const m = agendar({
@@ -517,7 +532,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
       segurar: a.segurar ?? false,
       mira,
     });
-    m.percepcao = nasceuAlgo(i, t, { categoria: 'golpe', golpe: a.golpe, arma: e.arma, lado });
+    m.percepcao = nasceuAlgo(i, t, { categoria: 'golpe', golpe: a.golpe, arma: e.arma, nomeArma: arma.nome, lado });
     anotaArmacao(m, t);
   };
 
@@ -526,16 +541,16 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
   const iniciarDefesa = (i: number, t: Cs, golpe: Golpe, lado: LadoCorte | undefined, extra: Cs) => {
     const e = est[i];
     if (!e.arma) return recusar(i, t, 'está sem arma na mão para defender');
-    const base = e.dados.armas[e.arma]?.defesa;
-    if (!base) return recusar(i, t, `não defende com ${e.arma}`);
+    const arma = armaDe(i, e.arma);
+    if (!arma) return recusar(i, t, `não defende com ${e.arma}`);
     const partes: Parte[] = ['bracos'];
-    const tb = temposComNivel({ armacao: base.armacao, execucao: 0, retomada: base.retomada }, nivelPara(i, partes), config);
+    const tb = arma.defesa[nivelPara(i, partes)];
     const pos = posEm(i, t);
     const mira = unitario(sub(posConhecida(i, t), pos));
     const m = agendar({
       dono: i,
       tipo: 'defesa',
-      rotulo: `defesa contra ${golpe}${lado ? ` da ${lado}` : ''} com ${ARMAS[e.arma].nome.toLowerCase()}`,
+      rotulo: `defesa contra ${golpe}${lado ? ` da ${lado}` : ''} com ${arma.nome.toLowerCase()}`,
       partes,
       fase: 'armacao',
       inicio: t,
@@ -550,18 +565,18 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
 
   const iniciarTroca = (i: number, t: Cs, arma: string) => {
     const e = est[i];
-    if (!e.dados.armas[arma]) return recusar(i, t, `não carrega ${arma}`);
+    if (!e.ficha.armas[arma]) return recusar(i, t, `não carrega ${arma}`);
     if (e.arma === arma) return recusar(i, t, `já está com ${arma}`);
     const partes: Parte[] = ['bracos'];
-    const tempos = temposComNivel(e.dados.trocarArma, nivelPara(i, partes), config);
-    const m = agendar({ dono: i, tipo: 'troca', rotulo: `troca para ${ARMAS[arma].nome.toLowerCase()}`, partes, fase: 'armacao', inicio: t, tempos, armaNova: arma });
-    m.percepcao = nasceuAlgo(i, t, { categoria: 'troca', arma });
+    const tempos = e.ficha.movimentos.trocarArma[nivelPara(i, partes)];
+    const m = agendar({ dono: i, tipo: 'troca', rotulo: `troca para ${nomeArma(i, arma).toLowerCase()}`, partes, fase: 'armacao', inicio: t, tempos, armaNova: arma });
+    m.percepcao = nasceuAlgo(i, t, { categoria: 'troca', arma, nomeArma: nomeArma(i, arma) });
     anotaArmacao(m, t);
   };
 
   const iniciarVirar = (i: number, t: Cs, graus: number) => {
     const partes: Parte[] = ['pernas', 'tronco'];
-    const exec = (est[i].dados.virar90 * Math.abs(graus)) / 90;
+    const exec = (virar90(est[i].ficha) * Math.abs(graus)) / 90;
     const m = agendar({ dono: i, tipo: 'virar', rotulo: `virar ${graus}°`, partes, fase: 'armacao', inicio: t, tempos: { armacao: 0, execucao: arred(exec), retomada: 0 }, graus });
     m.percepcao = nasceuAlgo(i, t, { categoria: 'virar', graus });
     anotaArmacao(m, t);
@@ -595,7 +610,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
         const pos = posEm(i, t);
         const nova = unitario(sub(posConhecida(i, t), pos));
         const graus = anguloEntre(m.mira, nova);
-        const custo = tempoRealinhar(est[i].dados, graus, config);
+        const custo = tempoRealinhar(est[i].ficha, graus, config);
         m.mira = nova;
         apontar(i, t, nova);
         if (custo > 0) {
@@ -632,17 +647,17 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
         const d = acharMov(i, undefined, ['armacao', 'armada'], 'defesa');
         if (!d) return false; // sem defesa: vira uma defesa normal
         const e = est[i];
-        const base = e.arma ? e.dados.armas[e.arma]?.defesa : undefined;
-        if (!base || !d.defesa) {
+        const arma = armaDe(i, e.arma);
+        if (!arma || !d.defesa) {
           recusar(i, t, 'não tem como defender');
           return true;
         }
-        const arm = temposComNivel({ armacao: base.armacao, execucao: 0, retomada: base.retomada }, nivelPara(i, d.partes), config).armacao;
+        const arm = arma.defesa[nivelPara(i, d.partes)].armacao;
         // Correção = Mínimo + armação da nova defesa, a partir de agora.
         const pos = posEm(i, t);
         d.defesa = { golpe: a.golpe, lado: a.lado, mira: unitario(sub(posConhecida(i, t), pos)), origem: pos };
         d.fase = 'armacao';
-        d.fimArmacao = t + e.dados.minimo + arm;
+        d.fimArmacao = t + e.ficha.minimo + arm;
         d.rotulo = `defesa contra ${a.golpe}${a.lado ? ` da ${a.lado}` : ''}`;
         nasceuAlgo(i, t, { categoria: 'defesa', golpe: a.golpe, desfazendo: false });
         anota(t, 'armacao', `${nome(i)} corrige a defesa para ${a.golpe} (pronta no ${d.fimArmacao})`, { quem: idDe(i), visivelPara: [idDe(i)] });
@@ -737,7 +752,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     if (m.tipo === 'ataque' && m.mira) {
       const origem = posEm(i, t);
       m.linha = { origem, dir: m.mira, t0: t };
-      const dg = ARMAS[m.arma ?? '']?.golpes[m.golpe ?? 'estocada'];
+      const dg = dadosGolpe(m);
       if (dg?.alcance) {
         // [SUPOSIÇÃO do prompt] Alvo mais perto que o alcance mínimo no início da execução não é atingido.
         const along = prod(sub(posEm(1 - i, t), origem), m.mira);
@@ -780,7 +795,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     m.fase = 'fim';
     if (m.tipo === 'troca' && m.armaNova) {
       est[i].arma = m.armaNova;
-      anota(t, 'fimExecucao', `${nome(i)} está com ${ARMAS[m.armaNova].nome.toLowerCase()} na mão`, { quem: idDe(i), visivelPara: [idDe(i)] });
+      anota(t, 'fimExecucao', `${nome(i)} está com ${nomeArma(i, m.armaNova).toLowerCase()} na mão`, { quem: idDe(i), visivelPara: [idDe(i)] });
     }
     if (m.partes.length === 0) return;
     const ainda = partesOcupadas(i);
@@ -826,7 +841,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
   // ---------------------------------------------------------------------------
   // Golpes: área, contato, defesa, ferimento
   // ---------------------------------------------------------------------------
-  const dadosGolpe = (m: Movimento) => ARMAS[m.arma ?? '']?.golpes[m.golpe ?? 'estocada'];
+  const dadosGolpe = (m: Movimento) => armaDe(m.dono, m.arma)?.golpes[m.golpe ?? 'estocada'];
 
   // Ponta da estocada, ao longo da linha fixada no início da execução.
   const pontaEm = (m: Movimento, t: number) => {
@@ -898,7 +913,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     }
     // Saindo pela lateral: braço, sem rolar o d10.
     const d10 = c.lateral ? undefined : dado.d10();
-    const local: Local = d10 === undefined ? 'braco' : localDoDado(d10, config);
+    const local: Local = d10 === undefined ? 'braco' : localDoDado(d10, est[alvo].ficha.corpo.locais);
     const nivel = g as Nivel;
     est[alvo].ferimentos.push({ local, nivel, t });
     const efetivo = nivelDoLocal(est[alvo].ferimentos, local, config);
@@ -960,14 +975,16 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
           // Ponta alcança o alvo: ponta ≥ alvo, ainda dentro do corpo, a menos de 0,5 da linha.
           const conds: [Reta, Rel][] = [
             [dif, '>='],
-            [{ a: dif.a - config.espessuraCorpo, b: dif.b }, '<='],
+            [{ a: dif.a - est[1 - m.dono].ficha.corpo.espessura, b: dif.b }, '<='],
             [latMais, '>'],
             [latMenos, '<'],
           ];
           const te = primeiroInstante(conds, t, fimSeg);
           if (te !== null) {
             const dgp = dg;
-            propor(te, () => comecarContato(m, Math.max(t, arred(te)), dgp.perfuracao ?? 1, m.fimExecucao));
+            // Perfuração = espessura do alvo × execução por quadrado, arredondada no fim.
+            const perfuracao = Math.max(1, arred(est[1 - m.dono].ficha.corpo.espessura * (dgp.porQuadrado ?? 1)));
+            propor(te, () => comecarContato(m, Math.max(t, arred(te)), perfuracao, m.fimExecucao));
           }
         }
         // Entra ou sai da área (só para o registro).
@@ -1049,7 +1066,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
       t,
       motivos: e.motivos,
       eu: {
-        id: e.dados.id,
+        id: e.ficha.id,
         pos,
         direcao: e.direcao,
         arma: e.arma,
@@ -1109,15 +1126,15 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     for (const e of est) {
       const livre = ativos(e.i).every((m) => m.partes.length === 0);
       if (livre && !e.livreAntes && !e.fora) {
-        anota(t, 'livre', `${e.dados.nome} livre`, { quem: e.dados.id });
+        anota(t, 'livre', `${e.ficha.nome} livre`, { quem: e.ficha.id });
         const saldo: Record<string, number> = {};
-        for (const o of est) saldo[o.dados.id] = o.i === e.i ? 0 : Math.max(0, livreEm(o.i) - t);
+        for (const o of est) saldo[o.ficha.id] = o.i === e.i ? 0 : Math.max(0, livreEm(o.i) - t);
         const numero = reg.trocas.length;
         reg.trocas.push({ numero, inicio: t, saldo });
         anota(
           t,
           'troca',
-          `Nova troca. Saldo: ${est.map((o) => `${o.dados.nome} ${saldo[o.dados.id] === Infinity ? 'segurando' : `${saldo[o.dados.id]}cs`}`).join(', ')}`,
+          `Nova troca. Saldo: ${est.map((o) => `${o.ficha.nome} ${saldo[o.ficha.id] === Infinity ? 'segurando' : `${saldo[o.ficha.id]}cs`}`).join(', ')}`,
           { dados: { saldo } },
         );
       }
@@ -1133,16 +1150,16 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     if (!l.defesaArmada) return;
     const e = est[i];
     const pos = posEm(i, 0);
-    const base = e.arma ? e.dados.armas[e.arma]?.defesa : undefined;
-    if (!base || !e.arma) return;
+    const arma = armaDe(i, e.arma);
+    if (!arma) return;
     const m = agendar({
       dono: i,
       tipo: 'defesa',
-      rotulo: `defesa contra ${l.defesaArmada.golpe} com ${ARMAS[e.arma].nome.toLowerCase()}`,
+      rotulo: `defesa contra ${l.defesaArmada.golpe} com ${arma.nome.toLowerCase()}`,
       partes: ['bracos'],
       fase: 'armada',
       inicio: 0,
-      tempos: { armacao: 0, execucao: 0, retomada: base.retomada },
+      tempos: { armacao: 0, execucao: 0, retomada: arma.defesa.normal.retomada },
       defesa: { golpe: l.defesaArmada.golpe, lado: l.defesaArmada.lado, mira: unitario(sub(posEm(1 - i, 0), pos)), origem: pos },
     });
     m.fimExecucao = Infinity;
@@ -1181,8 +1198,9 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
 
   const saida = (tFim: Cs) => ({
     lutadores: est.map((e) => ({
-      id: e.dados.id,
-      nome: e.dados.nome,
+      id: e.ficha.id,
+      nome: e.ficha.nome,
+      ficha: e.ficha,
       pos: posEm(e.i, tFim),
       arma: e.arma,
       ferimentos: e.ferimentos,
@@ -1224,7 +1242,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
     let mesmasVoltas = 0;
     while (!fim) {
       if (est.some((e) => e.fora)) {
-        fim = { t, motivo: 'fora de combate', foraDeCombate: est.filter((e) => e.fora).map((e) => e.dados.id) };
+        fim = { t, motivo: 'fora de combate', foraDeCombate: est.filter((e) => e.fora).map((e) => e.ficha.id) };
         break;
       }
       const prox = proximoAgendado(t);
@@ -1263,7 +1281,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
   }
 
   const final: FimDuelo = fim ?? { t, motivo: 'parado', foraDeCombate: [] };
-  anota(final.t, 'fim', final.motivo === 'fora de combate' ? `Fim: ${final.foraDeCombate.map((id) => est.find((e) => e.dados.id === id)?.dados.nome).join(' e ')} fora de combate` : `Fim (${final.motivo})`);
+  anota(final.t, 'fim', final.motivo === 'fora de combate' ? `Fim: ${final.foraDeCombate.map((id) => est.find((e) => e.ficha.id === id)?.ficha.nome).join(' e ')} fora de combate` : `Fim (${final.motivo})`);
 
   return { registro: reg, fim: final, ...saida(final.t) };
 }

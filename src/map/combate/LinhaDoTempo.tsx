@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NOME_FASE, trechosDoMovimento, type FaseVista } from '../../../combate/quadro.ts';
 import { visivel } from '../../../combate/registro.ts';
 import type { Parte } from '../../../combate/tipos.ts';
-import { COR_LUTADOR } from './CenaCombate.tsx';
 import type { Duelo } from './useDuelo.ts';
 
 const PARTES: { id: Parte; nome: string }[] = [
@@ -62,7 +61,7 @@ function Tabela({ duelo }: { duelo: Duelo }) {
                   {e.tTroca}
                 </td>
                 <td className="align-top">
-                  {e.quem && <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: COR_LUTADOR[e.quem] ?? '#a8a29e' }} />}
+                  {e.quem && <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: duelo.cores[e.quem] ?? '#a8a29e' }} />}
                   {e.texto}
                 </td>
               </tr>
@@ -100,7 +99,7 @@ function Corpo({ duelo }: { duelo: Duelo }) {
       <div className="w-56 shrink-0 pr-2">
         {lutadores.map((l) => (
           <div key={l.id} className="mb-2">
-            <div className="h-5 font-semibold" style={{ color: COR_LUTADOR[l.id] }}>
+            <div className="h-5 font-semibold" style={{ color: duelo.cores[l.id] }}>
               {l.nome}
             </div>
             {PARTES.map((p) => {
@@ -163,7 +162,7 @@ export default function LinhaDoTempo({ duelo }: { duelo: Duelo }) {
   const [aberta, setAberta] = useState(true);
   return (
     <section
-      className={`absolute bottom-4 left-[19rem] rounded-lg bg-stone-900/95 text-sm text-stone-200 ${duelo.jogo.humano === 'nenhum' ? 'right-4' : 'right-4 xl:right-[22rem]'}`}
+      className={`absolute bottom-4 left-[19rem] rounded-lg bg-stone-900/95 text-sm text-stone-200 ${duelo.jogo.humano === null ? 'right-4' : 'right-4 xl:right-[22rem]'}`}
     >
       <div className="flex items-center gap-2 border-b border-stone-800 px-3 py-1.5">
         {(
@@ -184,7 +183,7 @@ export default function LinhaDoTempo({ duelo }: { duelo: Duelo }) {
             {nome}
           </button>
         ))}
-        {duelo.jogador && <span className="text-xs text-stone-500">só o que {duelo.jogador} percebeu</span>}
+        {duelo.jogador && <span className="text-xs text-stone-500">só o que {duelo.nomes[duelo.jogador] ?? duelo.jogador} percebeu</span>}
         <button type="button" onClick={() => setAberta((v) => !v)} className="ml-auto text-xs text-stone-400 underline">
           {aberta ? 'Esconder' : 'Mostrar'}
         </button>
@@ -193,12 +192,20 @@ export default function LinhaDoTempo({ duelo }: { duelo: Duelo }) {
       {duelo.lote && (
         <div className="border-t border-stone-800 px-3 py-2">
           <div className="flex justify-between">
-            <span className="text-stone-400">Lote</span>
-            <button type="button" className="text-xs text-stone-400 underline" onClick={() => duelo.setLote(null)}>
+            <span className="text-stone-400">
+              Lote{!duelo.lote.texto && !duelo.lote.erro ? `: ${duelo.lote.feitos} de ${duelo.lote.n}` : ''}
+            </span>
+            <button type="button" className="text-xs text-stone-400 underline" onClick={duelo.fecharLote}>
               Fechar
             </button>
           </div>
-          <pre className="max-h-[24vh] overflow-y-auto text-xs whitespace-pre-wrap text-stone-300">{duelo.lote}</pre>
+          {!duelo.lote.texto && !duelo.lote.erro && (
+            <div className="mt-1 h-1.5 rounded bg-stone-800">
+              <div className="h-1.5 rounded bg-amber-500" style={{ width: `${(100 * duelo.lote.feitos) / duelo.lote.n}%` }} />
+            </div>
+          )}
+          {duelo.lote.erro && <p className="text-xs text-red-300">{duelo.lote.erro}</p>}
+          {duelo.lote.texto && <pre className="max-h-[24vh] overflow-y-auto text-xs whitespace-pre-wrap text-stone-300">{duelo.lote.texto}</pre>}
         </div>
       )}
     </section>

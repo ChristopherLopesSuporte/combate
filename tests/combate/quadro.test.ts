@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESPADACHIM, LANCEIRO } from '../../combate/dados/personagens.ts';
+import { ESPADACHIM, LANCEIRO } from '../../combate/dados/playtest.ts';
 import { simularDuelo } from '../../combate/motor.ts';
 import { faseEm, instantesDoRegistro, quadroEm, trechosDoMovimento } from '../../combate/quadro.ts';
 import type { Acao, Controlador } from '../../combate/tipos.ts';
@@ -16,8 +16,8 @@ const PASSO = (x: number): Acao => ({ tipo: 'passos', passos: [{ direcao: { x, y
 const consequencias = () =>
   simularDuelo(
     [
-      { dados: LANCEIRO, controlador: fixo([PASSO(1), { tipo: 'ataque', golpe: 'estocada' }]), pos: { x: 5, y: 5 } },
-      { dados: ESPADACHIM, controlador: fixo([], [PASSO(1)]), pos: { x: 11, y: 5 } },
+      { ficha: LANCEIRO, controlador: fixo([PASSO(1), { tipo: 'ataque', golpe: 'estocada' }]), pos: { x: 5, y: 5 } },
+      { ficha: ESPADACHIM, controlador: fixo([], [PASSO(1)]), pos: { x: 11, y: 5 } },
     ],
     { dados: [1, 10] },
   );
@@ -62,8 +62,8 @@ test('quadro modo jogador: posição do outro para no começo do passo que ainda
 test('quadro: corte da espada longa, quadrados que a lâmina já passou, está passando e ainda não chegou', () => {
   const res = simularDuelo(
     [
-      { dados: LANCEIRO, controlador: fixo([]), pos: { x: 6, y: 5 } },
-      { dados: ESPADACHIM, controlador: fixo([{ tipo: 'ataque', golpe: 'corte' }]), pos: { x: 8, y: 5 } },
+      { ficha: LANCEIRO, controlador: fixo([]), pos: { x: 6, y: 5 } },
+      { ficha: ESPADACHIM, controlador: fixo([{ tipo: 'ataque', golpe: 'corte' }]), pos: { x: 8, y: 5 } },
     ],
     {},
   );

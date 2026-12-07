@@ -1,70 +1,30 @@
-import type { DadosPersonagem, Tempos } from '../tipos.ts';
+// Personagens padrão da fase 4. Os tempos saem da ficha (combate/ficha.ts).
 
-// Coluna "Normal" do documento de regras. Os níveis de ferimento saem da fórmula (combate/ficha.ts).
+import { ROTEIROS } from '../controladores/padrao.ts';
+import { CORPO_HUMANO, type Personagem } from '../modelo.ts';
 
-const t = (armacao: number, execucao: number, retomada: number): Tempos => ({ armacao, execucao, retomada });
+const copia = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-export const LANCEIRO: DadosPersonagem = {
+export const LANCEIRO: Personagem = {
   id: 'lanceiro',
   nome: 'Lanceiro',
-  minimo: 16,
-  virar90: 36,
-  passos: {
-    passoAvanco: t(7, 14, 10),
-    passoAvanco15: t(9, 21, 14),
-    passoRecuo: t(9, 19, 14),
-    meioPassoRecuo: t(9, 10, 14),
-    passoLateral: t(8, 16, 12),
-    meioPassoAvanco: t(7, 7, 10),
-    quebrarAngulo: t(7, 7, 10),
-  },
-  // Largar 18 + sacar 36 (ver docs/combate/DECISOES.md).
-  trocarArma: t(18, 0, 36),
-  passoRapidoPorQuadrado: 28,
-  corrida: { armacao: 19, porQuadrado: 7 },
-  salto: t(22, 18, 20),
-  jogarNoChao: t(0, 20, 25),
-  armas: {
-    lanca: { golpes: { estocada: t(24, 10, 34) }, defesa: { armacao: 16, retomada: 16 } },
-    espadaCurta: {
-      golpes: { estocada: t(28, 12, 29), corte: t(32, 20, 33) },
-      defesa: { armacao: 10, retomada: 10 },
-    },
-    adaga: { golpes: { estocada: t(20, 9, 20) }, defesa: { armacao: 9, retomada: 9 } },
-  },
-  armaInicial: 'lanca',
+  cor: '#b91c1c',
+  atributos: { FOR: 65, AGI: 65, PER: 60, INT: 0 },
+  hab: { lanca: 65, espadaCurta: 65, adaga: 65 },
+  armas: [{ arma: 'lanca' }, { arma: 'espadaCurta' }, { arma: 'adaga' }],
+  roteiro: copia(ROTEIROS.lanceiro),
+  corpo: copia(CORPO_HUMANO),
 };
 
-export const ESPADACHIM: DadosPersonagem = {
+export const ESPADACHIM: Personagem = {
   id: 'espadachim',
   nome: 'Espadachim',
-  minimo: 14,
-  virar90: 34,
-  passos: {
-    passoAvanco: t(6, 13, 10),
-    passoAvanco15: t(8, 20, 14),
-    passoRecuo: t(9, 18, 13),
-    meioPassoRecuo: t(9, 9, 13),
-    passoLateral: t(8, 15, 11),
-    meioPassoAvanco: t(6, 7, 10),
-    quebrarAngulo: t(6, 7, 10),
-  },
-  trocarArma: t(18, 0, 36),
-  passoRapidoPorQuadrado: 26,
-  corrida: { armacao: 18, porQuadrado: 7 },
-  salto: t(20, 17, 20),
-  jogarNoChao: t(0, 20, 25),
-  armas: {
-    espadaLonga: {
-      golpes: { estocada: t(40, 15, 40), corte: t(44, 24, 44) },
-      defesa: { armacao: 12, retomada: 12 },
-    },
-    adaga: { golpes: { estocada: t(20, 9, 20) }, defesa: { armacao: 9, retomada: 9 } },
-  },
-  armaInicial: 'espadaLonga',
+  cor: '#1d4ed8',
+  atributos: { FOR: 60, AGI: 60, PER: 80, INT: 0 },
+  hab: { espadaLonga: 70, adaga: 70 },
+  armas: [{ arma: 'espadaLonga' }, { arma: 'adaga' }],
+  roteiro: copia(ROTEIROS.espadachim),
+  corpo: copia(CORPO_HUMANO),
 };
 
-export const PERSONAGENS: Record<string, DadosPersonagem> = {
-  lanceiro: LANCEIRO,
-  espadachim: ESPADACHIM,
-};
+export const PERSONAGENS_PADRAO: Personagem[] = [LANCEIRO, ESPADACHIM];
