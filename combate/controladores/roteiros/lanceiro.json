@@ -1,0 +1,28 @@
+{
+  "$comentarios": {
+    "o que é": "Respostas do lanceiro às Perguntas de Ações e Reações. É o que ele faz quando ninguém decide outra coisa.",
+    "itens": "passo (frente, tras, esquerda, direita, livre; tamanho meio ou inteiro), quebrarAngulo, aproximarAte, afastarAte, ataque, atacar (usa o jeito de atacar), finta (golpe e armarPor), defesa (estocada, corte ou percebido), desfazerDefesa, cancelar, trocarArma, realinhar, esperar",
+    "ideia": "Fica fora do alcance da espada longa (3,5) e dentro do da lança (3,5 a 5,5). Recua do golpe e estoca quando o espadachim está na retomada."
+  },
+  "distancia": 4.5,
+  "seAproximar": [{ "ataque": "estocada" }],
+  "seAfastar": [{ "aproximarAte": 4.5 }],
+  "seAtaque": { "reagirEm": "percebe", "acoes": [{ "passo": "tras" }] },
+  "seAtaqueArmado": [],
+  "seRetomada": [{ "aproximarAte": 4.5 }, { "atacar": true }],
+  "muitoPerto": { "distancia": 3.5, "acoes": [{ "afastarAte": 4.5 }] },
+  "paredeAtras": { "espaco": 2, "acoes": [{ "passo": "livre" }] },
+  "jeitoDeAtacar": {
+    "previsiveis": 2,
+    "previsivel": [{ "ataque": "estocada" }],
+    "variado": [{ "finta": "estocada", "armarPor": 12 }, { "ataque": "estocada" }]
+  },
+  "seDefendido": [{ "afastarAte": 5 }],
+  "seErrar": [{ "afastarAte": 4.5 }],
+  "seAcertar": [{ "atacar": true }],
+  "seAcertado": [{ "afastarAte": 5 }],
+  "seTrocarArma": [{ "aproximarAte": 4.5 }, { "atacar": true }],
+  "seQuebrarAngulo": [{ "realinhar": true }],
+  "seNadaAcontecer": { "esperar": 10 },
+  "palpiteDefesa": "estocada"
+}

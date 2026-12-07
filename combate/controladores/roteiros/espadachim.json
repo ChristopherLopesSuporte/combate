@@ -1,0 +1,28 @@
+{
+  "$comentarios": {
+    "o que é": "Respostas do espadachim às Perguntas de Ações e Reações. É o que ele faz quando ninguém decide outra coisa.",
+    "itens": "passo (frente, tras, esquerda, direita, livre; tamanho meio ou inteiro), quebrarAngulo, aproximarAte, afastarAte, ataque, atacar (usa o jeito de atacar), finta (golpe e armarPor), defesa (estocada, corte ou percebido), desfazerDefesa, cancelar, trocarArma, realinhar, esperar",
+    "ideia": "Defende a estocada às cegas assim que percebe o golpe e entra para atacar quando a lança está na retomada."
+  },
+  "distancia": 3,
+  "seAproximar": [],
+  "seAfastar": [{ "aproximarAte": 3 }],
+  "seAtaque": { "reagirEm": "percebe", "acoes": [{ "defesa": "percebido" }] },
+  "seAtaqueArmado": [],
+  "seRetomada": [{ "aproximarAte": 3 }, { "atacar": true }],
+  "muitoPerto": { "distancia": 1.5, "acoes": [{ "afastarAte": 2 }] },
+  "paredeAtras": { "espaco": 1, "acoes": [{ "passo": "livre" }] },
+  "jeitoDeAtacar": {
+    "previsiveis": 2,
+    "previsivel": [{ "ataque": "estocada" }],
+    "variado": [{ "ataque": "corte" }]
+  },
+  "seDefendido": [{ "defesa": "estocada" }],
+  "seErrar": [{ "defesa": "estocada" }],
+  "seAcertar": [{ "atacar": true }],
+  "seAcertado": [{ "defesa": "estocada" }],
+  "seTrocarArma": [{ "aproximarAte": 3 }, { "atacar": true }],
+  "seQuebrarAngulo": [],
+  "seNadaAcontecer": { "esperar": 10 },
+  "palpiteDefesa": "estocada"
+}
