@@ -100,7 +100,7 @@ export const fichaDaArma = (p: Personagem, arma: Arma, umaMao: boolean, regras: 
     const v = arred(d * fatorFerida(n, regras));
     defesa[n] = { armacao: v, retomada: v };
   }
-  return { id: arma.id, nome: arma.nome, umaMao: c.umaMao !== 1, golpes, defesa };
+  return { id: arma.id, nome: arma.nome, umaMao: c.umaMao !== 1, maos: c.maos === 2 ? 2 : 1, golpes, defesa };
 };
 
 // ---------------------------------------------------------------------------

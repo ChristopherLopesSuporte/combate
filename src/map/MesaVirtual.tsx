@@ -3,7 +3,7 @@ import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { Html, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { MEDIUM_TOKEN_HEIGHT_M, cellToWorld, cellsToMeters, worldToCell } from '../../shared/scale.ts';
+import { cellToWorld, cellsToMeters, worldToCell } from '../../shared/scale.ts';
 import {
   anchorForPoint,
   footprintMeters,
@@ -20,6 +20,7 @@ import CenaCombate from './combate/CenaCombate.tsx';
 import LinhaDoTempo from './combate/LinhaDoTempo.tsx';
 import PainelCombate from './combate/PainelCombate.tsx';
 import { useDuelo } from './combate/useDuelo.ts';
+import Pessoa from './Pessoa.tsx';
 
 const MAPA: MapSize = { widthCells: 40, heightCells: 30 };
 const CHAO = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -84,10 +85,7 @@ function PecaNaMesa({
   const posicao = arrasto ?? peca.position;
   const centro = tokenCenter(posicao, peca.footprint);
   const lado = footprintMeters(peca.footprint);
-  const altura = MEDIUM_TOKEN_HEIGHT_M;
   const base = lado * 0.08;
-  const raioCabeca = lado * 0.22;
-  const corpo = altura - base - raioCabeca * 2;
 
   return (
     <group position={[centro.x, centro.y, centro.z]}>
@@ -124,14 +122,7 @@ function PecaNaMesa({
           <boxGeometry args={[lado, base, lado]} />
           <meshStandardMaterial color="#292524" />
         </mesh>
-        <mesh position={[0, base + corpo / 2, 0]}>
-          <cylinderGeometry args={[lado * 0.18, lado * 0.32, corpo, 24]} />
-          <meshStandardMaterial color={arrasto ? '#fbbf24' : peca.color} />
-        </mesh>
-        <mesh position={[0, base + corpo + raioCabeca, 0]}>
-          <sphereGeometry args={[raioCabeca, 24, 16]} />
-          <meshStandardMaterial color={arrasto ? '#fbbf24' : peca.color} />
-        </mesh>
+        <Pessoa cor={arrasto ? '#fbbf24' : peca.color} y={base} />
       </group>
     </group>
   );

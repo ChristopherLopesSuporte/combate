@@ -91,6 +91,8 @@ export interface FichaArma {
   id: string;
   nome: string;
   umaMao: boolean;
+  /** Mãos na arma (só para desenhar). */
+  maos?: 1 | 2;
   golpes: Partial<Record<Golpe, FichaGolpe>>;
   defesa: Colunas<{ armacao: Cs; retomada: Cs }>;
 }

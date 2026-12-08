@@ -179,6 +179,8 @@ export interface MovimentoResumo {
   cancelouEm?: Cs;
   desfezEm?: Cs;
   arma?: string;
+  /** Troca: a arma que fica na mão no fim da retomada. */
+  armaNova?: string;
   golpe?: Golpe;
   lado?: LadoCorte;
   /** Para onde apontou na armação (a última, depois de realinhar). */
@@ -1222,6 +1224,7 @@ export function simularDuelo(lutadores: [Lutador, Lutador], opcoes: OpcoesDuelo 
         cancelouEm: m.cancelouEm,
         desfezEm: m.desfezEm,
         arma: m.arma,
+        armaNova: m.armaNova,
         golpe: m.golpe,
         lado: m.lado,
         mira: m.mira,

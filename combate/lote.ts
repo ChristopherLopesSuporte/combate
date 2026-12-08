@@ -7,6 +7,7 @@ import { ARMAS_PADRAO } from './dados/armas.ts';
 import { ESPADACHIM, LANCEIRO } from './dados/personagens.ts';
 import * as PLAYTEST from './dados/playtest.ts';
 import { montarFicha } from './ficha.ts';
+import { POSICOES_PADRAO } from './montagem.ts';
 import { simularDuelo, type ResultadoDuelo } from './motor.ts';
 import { REGRAS_PADRAO } from './regras.ts';
 import type { Ficha, Vetor } from './tipos.ts';
@@ -57,11 +58,11 @@ export interface ResumoLote {
 
 /** Personagens padrão, fichas montadas com as regras padrão. */
 export const LADOS_PADRAO = (): [LadoDoLote, LadoDoLote] => [
-  { ficha: montarFicha(LANCEIRO, ARMAS_PADRAO, REGRAS_PADRAO), roteiro: LANCEIRO.roteiro, pos: { x: 7, y: 5 } },
-  { ficha: montarFicha(ESPADACHIM, ARMAS_PADRAO, REGRAS_PADRAO), roteiro: ESPADACHIM.roteiro, pos: { x: 13, y: 5 } },
+  { ficha: montarFicha(LANCEIRO, ARMAS_PADRAO, REGRAS_PADRAO), roteiro: LANCEIRO.roteiro, pos: { ...POSICOES_PADRAO.a } },
+  { ficha: montarFicha(ESPADACHIM, ARMAS_PADRAO, REGRAS_PADRAO), roteiro: ESPADACHIM.roteiro, pos: { ...POSICOES_PADRAO.b } },
 ];
 
-/** Fichas antigas do playtest (para comparar). */
+/** Fichas antigas do playtest (para comparar). Posições antigas, nas linhas, como nos testes das fases 1 a 3b. */
 export const LADOS_PLAYTEST = (): [LadoDoLote, LadoDoLote] => [
   { ficha: PLAYTEST.LANCEIRO, roteiro: ROTEIROS.lanceiro, pos: { x: 7, y: 5 } },
   { ficha: PLAYTEST.ESPADACHIM, roteiro: ROTEIROS.espadachim, pos: { x: 13, y: 5 } },

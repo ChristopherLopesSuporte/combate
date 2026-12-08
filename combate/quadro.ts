@@ -1,6 +1,7 @@
 // O que a tela desenha num instante: posições, direções e áreas dos golpes.
 // Lógica pura sobre o resultado do motor. Modo mestre (tudo) ou jogador (só o que ele percebeu).
 
+import { contatosDoRegistro, empunhaduraEm, golpesQuePegaram, type ArmaNaMao, type GolpeQuePegou, type ParteCorpo } from './empunhadura.ts';
 import { direitaDe, escala, prod, soma, sub } from './espaco.ts';
 import type { MovimentoResumo, PercepcaoResumo, ResultadoDuelo } from './motor.ts';
 import type { CaixaCorte, Cs, Local, Nivel, Vetor } from './tipos.ts';
@@ -169,7 +170,11 @@ export interface PecaNoQuadro {
   /** Modo jogador: a posição é a que ele conhece, não a real. */
   conhecida: boolean;
   ferimentos: { local: Local; nivel: Nivel }[];
+  /** Ferimentos por parte do boneco (braço e perna do lado de onde veio o golpe). */
+  feridas: { parte: ParteCorpo; nivel: Nivel }[];
   fora: boolean;
+  /** Arma na mão. null durante a troca. */
+  arma: ArmaNaMao | null;
 }
 
 export interface Quadro {
@@ -177,7 +182,12 @@ export interface Quadro {
   pecas: PecaNoQuadro[];
   areas: AreaGolpe[];
   movimentos: MovimentoNoQuadro[];
+  /** Golpes que pegaram há pouco (ferimento, raspão, defendido), para marcar o ponto. */
+  golpes: GolpeQuePegou[];
 }
+
+/** Por quanto tempo a marca do golpe fica na tela. */
+export const MARCA_CS = 40;
 
 const fimDaFase = (m: MovimentoResumo, f: FaseVista): Cs => {
   switch (f) {
@@ -197,17 +207,28 @@ const fimDaFase = (m: MovimentoResumo, f: FaseVista): Cs => {
 /** O quadro no instante t. Com `jogador`, só o que aquele personagem percebeu até ali. */
 export const quadroEm = (res: ResultadoDuelo, t: Cs, jogador?: string): Quadro => {
   const foraEm = res.fim?.motivo === 'fora de combate' && t >= res.fim.t ? res.fim.foraDeCombate : [];
+  const visivel = (e: ResultadoDuelo['registro']['entradas'][number]) => !jogador || e.visivelPara === 'todos' || e.visivelPara.includes(jogador);
+  const pegaram = golpesQuePegaram(res, visivel).filter((g) => g.t <= t);
+  const contatos = contatosDoRegistro(res);
   const pecas = res.lutadores.map((l): PecaNoQuadro => {
     const outro = jogador !== undefined && l.id !== jogador;
     const tc = outro ? instanteConhecido(res, jogador, t) : t;
+    const pos = posNoTrajeto(l.trajeto, tc);
+    const direcao = direcaoEm(l.direcoes, tc);
+    const empunhadura = empunhaduraEm(res, l, t, outro, pos, direcao);
+    // Tocando: algum ataque dele com o contato aberto agora (o do outro, só para o mestre).
+    const tocando =
+      !outro && res.movimentos.some((m) => m.quem === l.id && m.tipo === 'ataque' && (contatos.get(m.id)?.de ?? Infinity) <= t && t < (contatos.get(m.id)?.ate ?? 0));
     return {
       id: l.id,
       nome: l.nome,
-      pos: posNoTrajeto(l.trajeto, tc),
-      direcao: direcaoEm(l.direcoes, tc),
+      pos,
+      direcao,
       conhecida: outro && tc < t,
       ferimentos: l.ferimentos.filter((f) => f.t <= t).map((f) => ({ local: f.local, nivel: f.nivel })),
+      feridas: pegaram.filter((g) => g.alvo === l.id && g.parte).map((g) => ({ parte: g.parte!, nivel: g.tipo as Nivel })),
       fora: foraEm.includes(l.id),
+      arma: empunhadura && { ...empunhadura, tocando },
     };
   });
 
@@ -234,7 +255,7 @@ export const quadroEm = (res: ResultadoDuelo, t: Cs, jogador?: string): Quadro =
       if (a) areas.push(a);
     }
   }
-  return { t, pecas, areas, movimentos };
+  return { t, pecas, areas, movimentos, golpes: pegaram.filter((g) => t < g.t + MARCA_CS) };
 };
 
 /** Instantes em que algo acontece, para andar evento a evento. */

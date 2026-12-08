@@ -23,12 +23,15 @@ export interface Montagem {
 export const ARENA_PADRAO = { largura: 20, altura: 10 };
 export const ARENA_MAX = 100;
 
+/** Começam no centro de um quadrado (o quadrado 7 vai de 7 a 8), a 6 quadrados um do outro. */
+export const POSICOES_PADRAO = { a: { x: 7.5, y: 5.5 }, b: { x: 13.5, y: 5.5 } };
+
 /** Lanceiro x espadachim se existirem, senão os dois primeiros. */
 export const montagemPadrao = (b: Biblioteca): Montagem => {
   const ids = b.personagens.map((p) => p.id);
   const a = ids.includes('lanceiro') ? 'lanceiro' : ids[0] ?? '';
   const outro = ids.includes('espadachim') && a !== 'espadachim' ? 'espadachim' : ids.find((id) => id !== a) ?? a;
-  return { a: { personagem: a, pos: { x: 7, y: 5 } }, b: { personagem: outro, pos: { x: 13, y: 5 } }, semente: 1, dados: '', arena: { ...ARENA_PADRAO } };
+  return { a: { personagem: a, pos: { ...POSICOES_PADRAO.a } }, b: { personagem: outro, pos: { ...POSICOES_PADRAO.b } }, semente: 1, dados: '', arena: { ...ARENA_PADRAO } };
 };
 
 // Segunda cor quando os dois lados têm a mesma.

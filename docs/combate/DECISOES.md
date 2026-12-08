@@ -128,6 +128,8 @@ Qualquer par (4c):
 
 - A arena lê a biblioteca salva em `/fichas`: ao abrir e quando outra aba muda as fichas. Mudança na mesma aba vale no próximo "Simular".
 - "Montar" escolhe o personagem de cada lado, as posições e a arena. Começa com lanceiro x espadachim se existirem, senão os dois primeiros da lista. Personagem que sumiu da biblioteca cai no primeiro (lado 1) ou no segundo (lado 2).
+- Posição inicial no centro do quadrado: (7,5; 5,5) e (13,5; 5,5), a 6 quadrados. O quadrado 7 vai de 7 a 8, então posição inteira é linha ou vértice. A regra deixa parar ali só com meio passo. Antes começavam em (7; 5) e (13; 5), em cima do cruzamento das linhas. O lote com as fichas novas usa as mesmas posições e mudou para 82 x 95, 23 no limite (era 69 x 107, 24). As fichas antigas do playtest e os testes das fases 1 a 3b seguem nas posições antigas.
+- Peça na tela: o boneco de 1,70 m (`src/boneco/Humanoide.tsx`), na cor do personagem, virado para a frente do motor.
 - Mesmo personagem dos dois lados: o lado 2 ganha id com número (`lanceiro2`), nome com número ("Lanceiro 2") e outra cor. Dois personagens diferentes com a mesma cor: o lado 2 também troca de cor. A cor reserva é a primeira de azul, vermelho, verde, âmbar e roxo que não é a do lado 1.
 - Nomes e cores na cena, na linha do tempo, no painel e no cartão vêm da ficha. "Jogar como" e "Ver como" listam os dois do duelo na tela. Modo ou jogador de um par que saiu da tela volta para "Mestre" e "Ninguém".
 - Arena: largura e altura inteiras de 2 a 100 (padrão 20 x 10). O chão e a grade precisam de quadrados inteiros. Posição fora da arena dá erro do motor ao simular. O roteiro usa a mesma arena para as paredes.
@@ -160,6 +162,15 @@ Defesa no roteiro do lanceiro (4c):
 - Ainda sobra: o lanceiro tem 177 recusas em 200 duelos (98 "alvo mais perto que o alcance mínimo da lança", 36 "sem espaço para estocada de lança", 26 "só dá para cancelar durante a armação", 17 "o passo sai da arena"). O espadachim, nenhuma.
 - Quase todo ferimento sai grave (lanceiro causou 121 graves de 122, espadachim 418 de 476). Não mexi, é a conta das fichas novas.
 - O navegador que já abriu `/fichas` guardou o roteiro antigo. Para usar o novo: "Repor os personagens padrão".
+
+Arma e golpes na tela (depois da 4c):
+
+- Cada boneco segura a arma da mão. Some durante a troca e volta com a nova. Duas mãos quando a arma usa duas.
+- Presos ao motor: a ponta da estocada na execução é a ponta do motor (a mesma da área). O corte varre do lado escolhido para o outro durante a execução, na ordem das caixas. As fases (armação, segurando, execução, retomada, cancelar) vêm do motor.
+- Só desenho, sem efeito na regra: mão a 1,05 m de altura, mão 30 cm à frente do corpo na guarda, ponta um pouco mais alta na guarda. Comprimento da arma = alcance mínimo da estocada (na armação a mão vai ao centro do corpo e a ponta fica onde o motor começa a execução), no mínimo 30 cm (a adaga). Arma sem estocada: o raio do corte menos 1 quadrado. Corte: a armação leva a lâmina para o lado escolhido (90°) e o tronco gira junto. Defesa: arma atravessada e levantada na frente do corpo.
+- Onde pegou: a ponta fica vermelha enquanto está dentro do alvo (do "chega em" ao resultado). No resultado aparece uma marca por 40cs: raspão (amarelo) e defendido (azul) na ponta da arma, ferimento na parte do corpo que o d10 deu, com a cor da gravidade (leve âmbar, sério laranja, grave vermelho). A parte fica pintada com a pior ferida dela.
+- Braço e perna não têm lado no motor. Na tela, a ferida vai para o lado de onde veio o golpe.
+- Modo jogador: a arma do outro fica na guarda (a armação dele não é vista) e a ponta dele não acende.
 
 ## Fora da fase 1
 
